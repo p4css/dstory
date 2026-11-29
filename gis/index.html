@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2026 地方選舉地圖</title>
+<title>臺灣選舉地圖 2022–2026</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>2026 地方選舉地圖</h1>
+  <h1>選舉地圖</h1>
   <div class="ctl">
     <span class="lab">選舉</span>
     <div class="seg" id="seg-election">
-      <button data-v="mayor">縣市長</button>
-      <button data-v="council">縣市議員</button>
-      <button data-v="referendum">公投第22案</button>
+      <button data-v="mayor">2026 縣市長</button>
+      <button data-v="council">2026 議員</button>
+      <button data-v="referendum">2026 公投</button>
+      <button data-v="president2024">2024 總統</button>
+      <button data-v="mayor2022">2022 縣市長</button>
     </div>
   </div>
   <div class="ctl">
@@ -29,6 +31,7 @@
     <span class="lab">上色</span>
     <div class="seg" id="seg-metric">
       <button data-v="result">最高票政黨</button>
+      <button data-v="bg">藍綠差距</button>
       <button data-v="turnout">投票率</button>
     </div>
   </div>
@@ -44,7 +47,7 @@
   <aside id="panel">
     <div id="summary"></div>
     <div id="detail"></div>
-    <p class="src">資料：中央選舉委員會各投開票所得票數一覽表（2026-11-28 開票）；界線：內政部國土測繪中心村里界圖（2026-08）。議員以政黨得票加總呈現；原始檔未註記當選與否。</p>
+    <p class="src">資料：2026 年為中央選舉委員會各投開票所得票數一覽表（2026-11-28 開票）；2022、2024 年為中選會選舉及公投資料庫，並對應到 2026 年的村里界，整併或新設的村里可能無資料；界線：內政部國土測繪中心村里界圖（2026-08）。議員以政黨得票加總呈現；原始檔未註記當選與否。</p>
   </aside>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
