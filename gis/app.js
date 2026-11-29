@@ -40,7 +40,12 @@ const VARS = {
   college: { label: '大專以上比例（15 歲以上）', unit: '%', get: ratio(7, 6) },
   primary: { label: '國小以下比例（15 歲以上）', unit: '%', get: ratio(8, 6) },
   hh: { label: '平均每戶人口', unit: '人', get: ratio(0, 1, 1) },
+  density: { label: '人口密度（人／平方公里）', unit: '人/km²', log: true, get: ratio(0, 9, 1) },
+  incMedian: { label: '綜合所得中位數（千元，2023）', unit: '千元', get: code => { const d = demo(code); return d && d[12] != null ? d[12] : null; } },
+  incMean: { label: '綜合所得平均數（千元，2023）', unit: '千元', get: ratio(11, 10, 1) },
 };
+// 數值的顯示格式：比例一位小數，每戶人口兩位，密度與所得取整數加千分位
+const numText = (V, v) => V.unit === '%' ? v.toFixed(1) + '%' : V.unit === '人' ? v.toFixed(2) : d3.format(',')(Math.round(v));
 for (const e of BG) VARS['bg_' + e] = {
   label: `${ELECTION[e]} 藍綠差距`, unit: '百分點', diverging: true,
   get: code => bgValue(unit(code, e, st.level)),
@@ -142,7 +147,8 @@ function makeLeftScale() {
   const vals = scope(F[st.level]).map(f => V.get(f.properties[CODE[st.level]])).filter(v => v != null).sort(d3.ascending);
   let lo = d3.quantileSorted(vals, 0.05) ?? 0, hi = d3.quantileSorted(vals, 0.95) ?? 1;
   if (hi - lo < 1e-9) { lo = vals[0] ?? 0; hi = (vals[vals.length - 1] ?? 1) + 1e-9; }
-  lscale = d3.scaleLinear().domain([lo, hi]).range(SEQ).clamp(true);
+  // 人口密度差距達數千倍，用對數色階
+  lscale = (V.log ? d3.scaleLog().domain([Math.max(lo, 1), Math.max(hi, 2)]) : d3.scaleLinear().domain([lo, hi])).range(SEQ).clamp(true);
   lscale.lo = lo; lscale.hi = hi;
 }
 function label(f, level = st.level) {
@@ -154,7 +160,7 @@ function label(f, level = st.level) {
 const scope = feats => st.view ? feats.filter(f => f.properties.COUNTYCODE === st.view) : feats;
 const countyName = () => F.county.find(f => f.properties.COUNTYCODE === st.view).properties.COUNTYNAME;
 const varText = v => v == null ? '無資料' : VARS[st.lvar].diverging ? `${v > 0 ? '綠' : '藍'} +${Math.abs(v).toFixed(1)} 百分點`
-  : v.toFixed(VARS[st.lvar].unit === '人' ? 2 : 1) + (VARS[st.lvar].unit === '%' ? '%' : ' ' + VARS[st.lvar].unit);
+  : numText(VARS[st.lvar], v) + (VARS[st.lvar].unit === '%' ? '' : ' ' + VARS[st.lvar].unit);
 
 /* ---------- 狀態 ---------- */
 const allowed = () => st.view ? ['town', 'village'] : ['county', 'town', 'village'];
@@ -294,9 +300,11 @@ function renderLegendL() {
   const el = d3.select('#legendL').html(''), V = VARS[st.lvar];
   if (V.diverging) gradLegend(el, V.label + '（百分點）', `linear-gradient(90deg,${PARTY[KMT]},#f7f7f7,${PARTY[DPP]})`, ['藍 +30', '0', '綠 +30']);
   else {
-    const f = v => v.toFixed(V.unit === '人' ? 2 : 1) + (V.unit === '%' ? '%' : '');
-    gradLegend(el, V.label, `linear-gradient(90deg,${SEQ[0]},${SEQ[1]})`, ['≤ ' + f(lscale.lo), f((lscale.lo + lscale.hi) / 2), '≥ ' + f(lscale.hi)],
-      '色階依目前範圍的第 5–95 百分位');
+    const f = v => numText(V, v), mid = V.log ? Math.sqrt(Math.max(lscale.lo, 1) * Math.max(lscale.hi, 2)) : (lscale.lo + lscale.hi) / 2;
+    const empty = !scope(F[st.level]).some(x => V.get(x.properties[CODE[st.level]]) != null);
+    if (empty) { el.append('div').text(V.label); el.append('div').attr('class', 'note').text('縣市層沒有中位數，請改看平均數或切到鄉鎮市區'); }
+    else gradLegend(el, V.label, `linear-gradient(90deg,${SEQ[0]},${SEQ[1]})`, ['≤ ' + f(lscale.lo), f(mid), '≥ ' + f(lscale.hi)],
+      '色階依目前範圍的第 5–95 百分位' + (V.log ? '（對數）' : ''));
   }
   noDataRow(el);
 }
@@ -372,8 +380,10 @@ function demoHTML(code) {
   const d = demo(code);
   if (!d) return '';
   const p = (i, j) => d[i] != null && d[j] ? (d[i] / d[j] * 100).toFixed(1) + '%' : '—';
+  const n = v => v == null ? '—' : fmt(Math.round(v));
   return `<h3>人口概況</h3><table class="cl"><tr><td>人口</td><td class="num">${fmt(d[0])}</td><td>65 歲以上</td><td class="num">${p(4, 0)}</td></tr>
-    <tr><td>20–39 歲</td><td class="num">${p(3, 0)}</td><td>大專以上</td><td class="num">${p(7, 6)}</td></tr></table>`;
+    <tr><td>20–39 歲</td><td class="num">${p(3, 0)}</td><td>大專以上</td><td class="num">${p(7, 6)}</td></tr>
+    <tr><td>密度（人/km²）</td><td class="num">${n(d[9] ? d[0] / d[9] : null)}</td><td>所得中位數（千元）</td><td class="num">${n(d[12])}</td></tr></table>`;
 }
 function renderCrumb() {
   const c = d3.select('#crumb').html('');
@@ -426,16 +436,19 @@ function renderScatter() {
   }
   el.append('h3').text(`左右兩圖的關係（${fmt(pts.length)} 個${LEVEL[st.level]}）`);
   if (pts.length < 3) { el.append('div').attr('class', 'hint').text('可比較的單位太少。'); sc = null; return; }
-  el.append('div').attr('class', 'meta').html(`相關係數 r = <b>${corr(pts).toFixed(2)}</b>（未加權；每一點是一個${LEVEL[st.level]}）`);
+  if (V.log) pts.forEach(p => { p.x = Math.max(p.x, 1); });
+  const cx = V.log ? pts.map(p => ({ x: Math.log10(p.x), y: p.y })) : pts;
+  el.append('div').attr('class', 'meta').html(`相關係數 r = <b>${corr(cx).toFixed(2)}</b>（未加權${V.log ? '；橫軸取對數' : ''}；每一點是一個${LEVEL[st.level]}）`);
   const W = el.node().clientWidth || 300, H = 210, m = { l: 34, r: 8, t: 6, b: 28 }, dpr = window.devicePixelRatio || 1;
   const cv = el.append('canvas').attr('width', W * dpr).attr('height', H * dpr).style('width', W + 'px').style('height', H + 'px').node();
   const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-  const x = d3.scaleLinear().domain(d3.extent(pts, p => p.x)).nice().range([m.l, W - m.r]);
+  const x = (V.log ? d3.scaleLog() : d3.scaleLinear()).domain(d3.extent(pts, p => p.x)).nice().range([m.l, W - m.r]);
   const y = d3.scaleLinear().domain(d3.extent(pts, p => p.y)).nice().range([H - m.b, m.t]);
   const line = (x0, y0, x1, y1, color, alpha) => { ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.globalAlpha = 1; };
   ctx.font = '10px sans-serif'; ctx.fillStyle = '#666'; ctx.lineWidth = 1;
   ctx.textAlign = 'center';
-  for (const t of x.ticks(5)) { ctx.fillText(t, x(t), H - m.b + 12); line(x(t), H - m.b, x(t), m.t, '#ccc', .5); }
+  const xt = V.log ? x.ticks().filter(t => Number.isInteger(Math.log10(t))) : x.ticks(5);
+  for (const t of xt) { ctx.fillText(d3.format('~s')(t), x(t), H - m.b + 12); line(x(t), H - m.b, x(t), m.t, '#ccc', .5); }
   ctx.textAlign = 'right';
   for (const t of y.ticks(5)) { ctx.fillText(t, m.l - 4, y(t) + 3); line(m.l, y(t), W - m.r, y(t), '#ccc', .5); }
   const mid = TYPE[st.election] === 'ref' ? 50 : 0;   // 藍綠持平／同意過半的基準線
