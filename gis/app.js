@@ -1,28 +1,30 @@
-/* 2026 地方選舉地圖：縣市 → 鄉鎮市區 → 村里 三層下鑽 */
+/* 2026 地方選舉地圖：縣市長、縣市議員、公投 × 縣市／鄉鎮市區／村里 */
 const PARTY = {
   '中國國民黨': '#1f5fae', '民主進步黨': '#1a9641', '台灣民眾黨': '#27b5b8',
   '時代力量': '#e6b400', '台灣基進': '#a6432a', '無': '#7f7f7f',
 };
-const OTHER = '#8e5ea2', NODATA = '#e4e4de';
+const OTHER = '#8e5ea2', NODATA = '#e4e4de', YES = '#d95f02', NO = '#5e3c99', TIE = '#d9d0b8';
 const SHORT = { '中國國民黨': '國民黨', '民主進步黨': '民進黨', '台灣民眾黨': '民眾黨', '無': '無黨籍' };
-const ELECTION = { mayor: '縣市長', township: '鄉鎮市區長', village: '村里長' };
+const ELECTION = { mayor: '縣市長', council: '縣市議員', referendum: '公投第22案' };
 const LEVEL = { county: '縣市', town: '鄉鎮市區', village: '村里' };
 const CODE = { county: 'COUNTYCODE', town: 'TOWNCODE', village: 'VILLCODE' };
-const LEVELS = { mayor: ['county', 'town', 'village'], township: ['town', 'village'], village: ['village'] };
 const KINMEN = '09020', MATSU = '09007';
 // 金門縣含烏坵（距金門本島約 130 公里），縣內檢視時只對焦金門本島
 const FITBOX = { [KINMEN]: [118.13, 24.36, 118.52, 24.56] };
 const turnoutScale = d3.scaleLinear().domain([45, 85]).range(['#f3eef8', '#4a1486']).clamp(true);
+const yesScale = d3.scaleLinear().domain([30, 50, 70]).range([NO, '#f7f7f7', YES]).clamp(true);
 
-const st = { election: 'mayor', level: 'county', metric: 'party', view: null, hover: null, sel: null };
+const st = { election: 'mayor', level: 'county', metric: 'result', view: null, hover: null, sel: null, selFeature: null };
 let topo, R, F = {}, cache = new Map();
 
 const svg = d3.select('#map'), root = svg.append('g');
 const zoom = d3.zoom().scaleExtent([1, 40]).on('zoom', e => root.attr('transform', e.transform));
 svg.call(zoom).on('dblclick.zoom', null);
 const fmt = d3.format(','), pct = v => v.toFixed(2) + '%';
-const partyColor = p => PARTY[p] || OTHER;
 const partyName = p => SHORT[p] || p;
+const rowColor = r => st.election === 'referendum' ? (r.name === '同意' ? YES : NO) : (PARTY[r.party] || OTHER);
+// 分組的名稱：縣市長是候選人，議員是政黨，公投是同意／不同意
+const rowKey = r => st.election === 'mayor' ? r.party : r.name;
 
 Promise.all([d3.json('data/tw.topo.json'), d3.json('data/results.json')]).then(([t, r]) => {
   topo = t; R = r;
@@ -33,22 +35,48 @@ Promise.all([d3.json('data/tw.topo.json'), d3.json('data/results.json')]).then((
 }).catch(e => { d3.select('#loading').text('資料載入失敗：' + e.message); });
 
 /* ---------- 資料 ---------- */
+function summarize(election, cands, votes, e, b, v, multi) {
+  const share = n => v ? n / v * 100 : 0;
+  const all = cands.map((c, i) => ({ no: c[0], name: c[1], party: c[2], district: c[3], votes: votes[i], share: share(votes[i]) }));
+  let rows = all;
+  if (election === 'council') {   // 議員：把同黨候選人的票加總，觀察政黨得票比例
+    const m = new Map();
+    for (const c of all) m.set(c.party, (m.get(c.party) || 0) + c.votes);
+    rows = [...m].map(([party, n]) => ({ name: partyName(party), party, votes: n, share: share(n) }));
+  }
+  rows = rows.slice().sort((a, b) => b.votes - a.votes || (a.no || 0) - (b.no || 0));
+  return {
+    rows, electors: e, ballots: b, valid: v, multi: !!multi,
+    cands: election === 'council' ? all.slice().sort((a, b) => b.votes - a.votes) : null,
+    turnout: e ? b / e * 100 : 0,
+    margin: rows.length > 1 && v ? (rows[0].votes - rows[1].votes) / v : 1,
+    tie: rows.length > 1 && rows[0].votes === rows[1].votes,
+    yes: election === 'referendum' ? share((all.find(r => r.name === '同意') || {}).votes || 0) : null,
+  };
+}
 function unit(code, election = st.election, level = st.level) {
   const key = election + level + code;
   if (cache.has(key)) return cache.get(key);
   const u = R[election][level] && R[election][level][code];
-  let out = null;
-  if (u) {
-    const rows = R[election].cands[u.c]
-      .map((c, i) => ({ no: c[0], name: c[1], party: c[2], votes: u.s[i], share: u.v ? u.s[i] / u.v * 100 : 0 }))
-      .sort((a, b) => b.votes - a.votes || a.no - b.no);
-    out = {
-      rows, electors: u.e, ballots: u.b, valid: u.v, multi: !!u.m,
-      turnout: u.e ? u.b / u.e * 100 : 0,
-      margin: rows.length > 1 && u.v ? (rows[0].votes - rows[1].votes) / u.v : 1,
-      tie: rows.length > 1 && rows[0].votes === rows[1].votes,
-    };
+  const out = u ? summarize(election, R[election].cands[u.c], u.s, u.e, u.b, u.v, u.m) : null;
+  cache.set(key, out);
+  return out;
+}
+// 全國合計（議員看政黨、公投看同意／不同意；縣市長各縣市候選人不同，不合計）
+function national(election) {
+  const key = election + 'national';
+  if (cache.has(key)) return cache.get(key);
+  const m = new Map(); let e = 0, b = 0, v = 0;
+  for (const u of Object.values(R[election].county)) {
+    e += u.e; b += u.b; v += u.v;
+    R[election].cands[u.c].forEach((c, i) => {
+      const k = election === 'council' ? c[2] : c[1];
+      m.set(k, (m.get(k) || 0) + u.s[i]);
+    });
   }
+  const cands = [...m].map(([k], i) => [i + 1, election === 'council' ? '' : k, election === 'council' ? k : '']);
+  const out = summarize(election, cands, [...m.values()], e, b, v);
+  out.cands = null;
   cache.set(key, out);
   return out;
 }
@@ -56,10 +84,11 @@ function fill(code) {
   const u = unit(code);
   if (!u) return NODATA;
   if (st.metric === 'turnout') return turnoutScale(u.turnout);
-  if (u.tie) return '#d9d0b8';
+  if (st.election === 'referendum') return yesScale(u.yes);
+  if (u.tie) return TIE;
   // 顏色深淺 = 領先幅度（領先 30 個百分點以上為最深）
   const t = 0.3 + 0.7 * Math.min(u.margin / 0.3, 1);
-  return d3.interpolateRgb('#ffffff', partyColor(u.rows[0].party))(t);
+  return d3.interpolateRgb('#ffffff', rowColor(u.rows[0]))(t);
 }
 function label(f, level = st.level) {
   const p = f.properties;
@@ -68,12 +97,10 @@ function label(f, level = st.level) {
   return p.COUNTYNAME + p.TOWNNAME + (p.VILLNAME || '（未編定村里）');
 }
 const scope = feats => st.view ? feats.filter(f => f.properties.COUNTYCODE === st.view) : feats;
+const countyName = () => F.county.find(f => f.properties.COUNTYCODE === st.view).properties.COUNTYNAME;
 
 /* ---------- 狀態 ---------- */
-function allowed() {
-  const a = LEVELS[st.election];
-  return st.view ? a.filter(l => l !== 'county') : a;
-}
+const allowed = () => st.view ? ['town', 'village'] : ['county', 'town', 'village'];
 function update() {
   const a = allowed();
   if (!a.includes(st.level)) st.level = a[0];
@@ -81,16 +108,22 @@ function update() {
   for (const [id, key] of [['seg-election', 'election'], ['seg-level', 'level'], ['seg-metric', 'metric']])
     d3.selectAll(`#${id} button`).classed('on', function () { return this.dataset.v === st[key]; });
   d3.selectAll('#seg-level button').property('disabled', function () { return !a.includes(this.dataset.v); });
+  d3.select('#seg-metric button[data-v=result]').text(
+    { mayor: '最高票政黨', council: '政黨得票', referendum: '同意率' }[st.election]);
   draw(); renderCrumb(); renderLegend(); renderSummary(); renderDetail();
 }
 function bind() {
   for (const [id, key] of [['seg-election', 'election'], ['seg-level', 'level'], ['seg-metric', 'metric']])
-    d3.selectAll(`#${id} button`).on('click', function () { st[key] = this.dataset.v; st.sel = null; update(); });
+    d3.selectAll(`#${id} button`).on('click', function () {
+      st[key] = this.dataset.v;
+      if (key === 'level') { st.sel = null; st.selFeature = null; }
+      update();
+    });
 }
 
 /* ---------- 地圖 ---------- */
 function bbox(feats) {
-  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
   const walk = c => {
     if (typeof c[0] === 'number') {
       if (c[0] < b[0]) b[0] = c[0]; if (c[1] < b[1]) b[1] = c[1];
@@ -123,8 +156,7 @@ function draw() {
   inset(KINMEN, '金門縣', FITBOX[KINMEN], 10, 20 + ih1, iw, ih2);
 }
 function inset(code, name, box, x, y, w, h) {
-  const g = root.append('g');
-  const id = 'clip' + code;
+  const g = root.append('g'), id = 'clip' + code;
   g.append('clipPath').attr('id', id).append('rect').attr('x', x).attr('y', y).attr('width', w).attr('height', h);
   g.append('rect').attr('class', 'inset-frame').attr('x', x).attr('y', y).attr('width', w).attr('height', h);
   const inner = g.append('g').attr('clip-path', `url(#${id})`);
@@ -140,7 +172,7 @@ function layer(g, feats, proj, inView, only) {
     .on('mousemove', (e, f) => tip(e, f))
     .on('mouseleave', () => { st.hover = null; hl.attr('d', null); d3.select('#tip').attr('hidden', true); renderDetail(); })
     .on('click', (e, f) => {
-      if (!st.view) { st.view = f.properties.COUNTYCODE; st.sel = null; update(); return; }
+      if (!st.view) { st.view = f.properties.COUNTYCODE; st.sel = null; st.selFeature = null; update(); return; }
       st.sel = st.sel === f.properties[key] ? null : f.properties[key];
       st.selFeature = st.sel ? f : null;
       root.selectAll('.pin').attr('d', st.sel ? path(f) : null);
@@ -166,8 +198,13 @@ function layer(g, feats, proj, inView, only) {
 function tip(e, f) {
   const u = unit(f.properties[CODE[st.level]]);
   let s = label(f);
-  if (u) s += st.metric === 'turnout' ? `｜投票率 ${pct(u.turnout)}`
-    : `｜${u.rows[0].name}（${partyName(u.rows[0].party)}）${pct(u.rows[0].share)}`;
+  if (u) {
+    const r = u.rows[0];
+    s += st.metric === 'turnout' ? `｜投票率 ${pct(u.turnout)}`
+      : st.election === 'referendum' ? `｜同意 ${pct(u.yes)}`
+        : st.election === 'council' ? `｜${r.name} ${pct(r.share)}`
+          : `｜${r.name}（${partyName(r.party)}）${pct(r.share)}`;
+  }
   const box = document.getElementById('mapwrap').getBoundingClientRect();
   const t = d3.select('#tip').attr('hidden', null).text(s);
   const w = t.node().offsetWidth;
@@ -177,20 +214,48 @@ function tip(e, f) {
 }
 
 /* ---------- 側欄 ---------- */
-function candHTML(u) {
-  return u.rows.map(r => `<div class="cand"><div class="top">
-      <span class="nm">${r.name}<span class="pt">${partyName(r.party)}</span></span>
+function barsHTML(u) {
+  let rows = u.rows;
+  if (rows.length > 7) {   // 小黨合併成一列，避免清單過長
+    const rest = rows.slice(6), n = d3.sum(rest, r => r.votes);
+    rows = rows.slice(0, 6).concat({ name: `其他 ${rest.length} 個政黨`, party: '其他', votes: n, share: u.valid ? n / u.valid * 100 : 0 });
+  }
+  return rows.map(r => `<div class="cand"><div class="top">
+      <span class="nm">${r.name}${st.election === 'mayor' ? `<span class="pt">${partyName(r.party)}</span>` : ''}</span>
       <span class="num">${fmt(r.votes)}　${pct(r.share)}</span></div>
-      <div class="bar"><i style="width:${r.share}%;background:${partyColor(r.party)}"></i></div></div>`).join('');
+      <div class="bar"><i style="width:${r.share}%;background:${rowColor(r)}"></i></div></div>`).join('');
 }
 function metaHTML(u) {
-  return `<div class="meta">選舉人 ${fmt(u.electors)}｜投票數 ${fmt(u.ballots)}｜投票率 ${pct(u.turnout)}</div>`;
+  let s = `<div class="meta">${st.election === 'referendum' ? '投票權人' : '選舉人'} ${fmt(u.electors)}｜投票數 ${fmt(u.ballots)}｜投票率 ${pct(u.turnout)}`;
+  if (st.election === 'referendum' && u.electors)
+    s += `<br>同意票占投票權人 ${pct(u.rows.find(r => r.name === '同意').votes / u.electors * 100)}（通過門檻：同意多於不同意且達 25%）`;
+  return s + '</div>';
+}
+function candListHTML(u, limit) {
+  if (!u.cands) return '';
+  const rows = u.cands.slice(0, limit);
+  return `<h3>候選人得票（前 ${rows.length} 名，共 ${u.cands.length} 人）</h3><table class="cl">` + rows.map(c =>
+    `<tr><td><span class="sw" style="background:${PARTY[c.party] || OTHER}"></span></td><td>${c.name}</td>
+     <td class="dim">${partyName(c.party)}</td><td class="dim">${c.district.replace('選舉區', '選區')}</td>
+     <td class="num">${fmt(c.votes)}</td></tr>`).join('') + '</table>';
 }
 function renderCrumb() {
   const c = d3.select('#crumb').html('');
   if (!st.view) { c.text('全國（點選縣市進入）'); return; }
-  c.append('a').text('全國').on('click', () => { st.view = null; st.sel = null; update(); });
-  c.append('span').text(' › ' + F.county.find(f => f.properties.COUNTYCODE === st.view).properties.COUNTYNAME);
+  c.append('a').text('全國').on('click', () => { st.view = null; st.sel = null; st.selFeature = null; update(); });
+  c.append('span').text(' › ' + countyName());
+}
+function tally() {
+  const counts = new Map(); let n = 0, ties = 0;
+  for (const f of scope(F[st.level])) {
+    const u = unit(f.properties[CODE[st.level]]);
+    if (!u) continue; n++;
+    if (u.tie) { ties++; continue; }
+    const k = rowKey(u.rows[0]);
+    if (!counts.has(k)) counts.set(k, { n: 0, color: rowColor(u.rows[0]), label: st.election === 'mayor' ? partyName(k) : k });
+    counts.get(k).n++;
+  }
+  return { rows: [...counts.values()].sort((a, b) => b.n - a.n), n, ties };
 }
 function renderLegend() {
   const el = d3.select('#legend').html('');
@@ -198,41 +263,33 @@ function renderLegend() {
     el.append('div').text('投票率');
     el.append('div').attr('class', 'grad').style('background', 'linear-gradient(90deg,#f3eef8,#4a1486)');
     el.append('div').attr('class', 'ticks').html('<span>45%</span><span>65%</span><span>85%</span>');
+  } else if (st.election === 'referendum') {
+    el.append('div').text('同意票占有效票比例');
+    el.append('div').attr('class', 'grad').style('background', `linear-gradient(90deg,${NO},#f7f7f7,${YES})`);
+    el.append('div').attr('class', 'ticks').html('<span>30%</span><span>50%</span><span>70%</span>');
   } else {
-    const seen = new Map();
-    for (const f of scope(F[st.level])) {
-      const u = unit(f.properties[CODE[st.level]]);
-      if (u && !u.tie) seen.set(u.rows[0].party, (seen.get(u.rows[0].party) || 0) + 1);
-    }
-    const rows = [...seen].sort((a, b) => b[1] - a[1]);
-    const main = rows.filter(r => PARTY[r[0]]), other = rows.filter(r => !PARTY[r[0]]);
-    for (const [p] of main)
-      el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${partyColor(p)}"></span>${partyName(p)}`);
-    if (other.length) el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${OTHER}"></span>其他政黨`);
-    el.append('div').attr('class', 'note').text('顏色越深表示領先幅度越大');
+    const rows = tally().rows, main = rows.filter(r => r.color !== OTHER);
+    for (const r of main) el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${r.color}"></span>${r.label}`);
+    if (main.length < rows.length) el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${OTHER}"></span>其他政黨`);
+    el.append('div').attr('class', 'note').text(st.election === 'council'
+      ? '以該單位內各黨議員候選人得票加總最高者上色；顏色越深表示領先幅度越大' : '顏色越深表示領先幅度越大');
   }
-  el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${NODATA}"></span>無資料／未舉行`);
+  el.append('div').attr('class', 'row').html(`<span class="sw" style="background:${NODATA}"></span>無資料`);
 }
 function renderSummary() {
   const el = d3.select('#summary').html('');
-  const cname = st.view && F.county.find(f => f.properties.COUNTYCODE === st.view).properties.COUNTYNAME;
-  el.append('h2').text(`${cname || '全國'}｜${ELECTION[st.election]}選舉`);
-  if (st.election === 'mayor' && st.view) {
-    const u = unit(st.view, 'mayor', 'county');
-    el.append('div').html(metaHTML(u) + candHTML(u));
+  el.append('h2').text(`${st.view ? countyName() : '全國'}｜${ELECTION[st.election]}`);
+  const total = st.view ? unit(st.view, st.election, 'county') : (st.election === 'mayor' ? null : national(st.election));
+  if (total) {
+    if (st.election === 'council') el.append('div').attr('class', 'hint').text('各政黨議員候選人得票加總');
+    el.append('div').html(metaHTML(total) + barsHTML(total));
   }
-  const counts = new Map(); let n = 0, ties = 0;
-  for (const f of scope(F[st.level])) {
-    const u = unit(f.properties[CODE[st.level]]);
-    if (!u) continue; n++;
-    if (u.tie) { ties++; continue; }
-    counts.set(u.rows[0].party, (counts.get(u.rows[0].party) || 0) + 1);
-  }
-  el.append('h3').text(`各${LEVEL[st.level]}最高票政黨（共 ${fmt(n)} 個${LEVEL[st.level]}有資料）`);
-  if (!n) { el.append('div').attr('class', 'hint').text(st.election === 'township' ? '此縣市沒有鄉鎮市區長選舉。' : '沒有資料。'); return; }
-  for (const [p, c] of [...counts].sort((a, b) => b[1] - a[1]))
-    el.append('div').attr('class', 'count').html(`<span class="sw" style="background:${partyColor(p)}"></span>${partyName(p)}<span class="n">${fmt(c)}</span>`);
-  if (ties) el.append('div').attr('class', 'count').html(`<span class="sw" style="background:#d9d0b8"></span>最高票同票<span class="n">${ties}</span>`);
+  const t = tally();
+  const what = { mayor: '最高票政黨', council: '得票最高政黨', referendum: '多數意見' }[st.election];
+  el.append('h3').text(`各${LEVEL[st.level]}${what}（${fmt(t.n)} 個${LEVEL[st.level]}）`);
+  for (const r of t.rows)
+    el.append('div').attr('class', 'count').html(`<span class="sw" style="background:${r.color}"></span>${r.label}<span class="n">${fmt(r.n)}</span>`);
+  if (t.ties) el.append('div').attr('class', 'count').html(`<span class="sw" style="background:${TIE}"></span>同票<span class="n">${t.ties}</span>`);
 }
 function renderDetail() {
   const el = d3.select('#detail').html('');
@@ -245,15 +302,11 @@ function renderDetail() {
   const u = unit(f.properties[CODE[st.level]]);
   el.append('h2').text(label(f));
   if (!u) {
-    const why = st.level === 'village' && !f.properties.VILLNAME ? '未編定村里，沒有對應的投開票資料。'
-      : st.election === 'township' ? '此處沒有鄉鎮市區長選舉（直轄市的區與省轄市的區不選區長，原住民區除外）。'
-        : '原始檔中沒有這個單位的資料。';
-    el.append('div').attr('class', 'hint').text(why);
+    el.append('div').attr('class', 'hint').text(st.level === 'village' && !f.properties.VILLNAME
+      ? '未編定村里，沒有對應的投開票資料。' : '原始檔中沒有這個單位的資料。');
     return;
   }
   let flags = '';
-  if (u.rows.length === 1) flags += '<div class="flag">同額競選（只有一位候選人）</div>';
-  if (u.tie) flags += '<div class="flag">最高票同票，當選人依法抽籤決定，本資料無法判斷</div>';
   if (u.multi) flags += '<div class="flag">此村與鄰近村共用投開票所，數字為合併結果</div>';
-  el.append('div').html(metaHTML(u) + flags + candHTML(u));
+  el.append('div').html(metaHTML(u) + flags + barsHTML(u) + candListHTML(u, 12));
 }

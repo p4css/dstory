@@ -69,3 +69,7 @@ main { flex: 1; display: flex; min-height: 0; }
   #panel { width: auto; border-left: 0; border-top: 1px solid #ccc; overflow: visible; }
   body { height: auto; }
 }
+.cl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cl td { padding: 1px 4px 1px 0; vertical-align: middle; }
+.cl .dim { color: #666; }
+.cl .num { text-align: right; font-variant-numeric: tabular-nums; }
