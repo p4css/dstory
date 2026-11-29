@@ -485,6 +485,16 @@ function renderScatter() {
     if (pts.length <= 300) { ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = .5; ctx.stroke(); }
   }
   ctx.globalAlpha = 1;
+  // 趨勢線：最小平方法直線（橫軸為對數時以對數值配適），只畫在繪圖區內
+  const mx = d3.mean(cx, p => p.x), my = d3.mean(cx, p => p.y);
+  const sxx = d3.sum(cx, p => (p.x - mx) ** 2), slope = sxx ? d3.sum(cx, p => (p.x - mx) * (p.y - my)) / sxx : 0;
+  const yhat = v => my + slope * ((V.log ? Math.log10(v) : v) - mx), [d0, d1] = x.domain();
+  ctx.save(); ctx.beginPath(); ctx.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); ctx.clip();
+  ctx.lineWidth = 3.5; line(x(d0), y(yhat(d0)), x(d1), y(yhat(d1)), '#fff', .9);
+  ctx.lineWidth = 1.6; line(x(d0), y(yhat(d0)), x(d1), y(yhat(d1)), '#000', 1);
+  ctx.restore(); ctx.lineWidth = 1;
+  const per = V.log ? '橫軸每增為 10 倍' : `橫軸每增加 1${V.unit === '%' || V.unit === '百分點' ? ' 個百分點' : ' ' + V.unit}`;
+  el.append('div').attr('class', 'hint').text(`趨勢線（最小平方法）：${per}，縱軸 ${slope > 0 ? '+' : ''}${slope.toFixed(Math.abs(slope) < 0.1 ? 3 : 2)}`);
   el.append('div').attr('class', 'hint').text('縱軸：' + rightLabel());
   sc = { ctx, x, y, base: ctx.getImageData(0, 0, W * dpr, H * dpr), byCode: new Map(pts.map(p => [p.code, p])) };
   markScatter();
