@@ -35,6 +35,11 @@ const bgValue = u => !u || (u.kmt == null && u.dpp == null) ? null : (u.dpp || 0
 const VARS = {
   turnout: { label: '投票率（右圖的選舉）', unit: '%', get: code => { const u = unit(code); return u ? u.turnout : null; } },
   old: { label: '65 歲以上人口比例', unit: '%', get: ratio(4, 0) },
+  old2022: { label: '65 歲以上人口比例（2022 年 10 月）', unit: '%', get: ratio(14, 13) },
+  oldChange: {
+    label: '65 歲以上比例的變化（2022→2026）', unit: '百分點',
+    get: code => { const a = ratio(4, 0)(code), b = ratio(14, 13)(code); return a == null || b == null ? null : a - b; },
+  },
   young: { label: '20–39 歲人口比例', unit: '%', get: ratio(3, 0) },
   child: { label: '0–14 歲人口比例', unit: '%', get: ratio(2, 0) },
   college: { label: '大專以上比例（15 歲以上）', unit: '%', get: ratio(7, 6) },
@@ -45,14 +50,26 @@ const VARS = {
   incMean: { label: '綜合所得平均數（千元，2023）', unit: '千元', get: ratio(11, 10, 1) },
 };
 // 數值的顯示格式：比例一位小數，每戶人口兩位，密度與所得取整數加千分位
-const numText = (V, v) => V.unit === '%' ? v.toFixed(1) + '%' : V.unit === '人' ? v.toFixed(2) : d3.format(',')(Math.round(v));
+const numText = (V, v) => V.unit === '%' ? v.toFixed(1) + '%' : V.unit === '百分點' ? signed(v) : V.unit === '人' ? v.toFixed(2) : d3.format(',')(Math.round(v));
+// 民進黨的兩黨相對得票率 = 民進黨／（民進黨＋國民黨）；任一黨未提名則不計
+const twoParty = u => u && u.kmt != null && u.dpp != null && u.kmt + u.dpp > 0 ? u.dpp / (u.kmt + u.dpp) * 100 : null;
+// 2026 縣市長相較 2022 縣市長的變化（百分點）。2022 有些縣市是三強，所以用兩黨相對得票率比較
+const swing = code => {
+  const a = twoParty(unit(code, 'mayor', st.level)), b = twoParty(unit(code, 'mayor2022', st.level));
+  return a == null || b == null ? null : a - b;
+};
+const swingScale = d3.scaleLinear().domain([-15, 0, 15]).range([PARTY[KMT], '#f7f7f7', PARTY[DPP]]).clamp(true);
 for (const e of BG) VARS['bg_' + e] = {
   label: `${ELECTION[e]} 藍綠差距`, unit: '百分點', diverging: true,
   get: code => bgValue(unit(code, e, st.level)),
 };
 // 右圖用來算相關的數值：公投看同意率，其餘看藍綠差距
-const rightValue = code => { const u = unit(code); return !u ? null : TYPE[st.election] === 'ref' ? u.yes : bgValue(u); };
-const rightLabel = () => TYPE[st.election] === 'ref' ? '同意率（%）' : '藍綠差距（綠−藍，百分點）';
+const rightValue = code => {
+  if (st.metric === 'swing') return swing(code);
+  const u = unit(code); return !u ? null : TYPE[st.election] === 'ref' ? u.yes : bgValue(u);
+};
+const rightLabel = () => st.metric === 'swing' ? '民進黨兩黨相對得票率的變化，2022→2026（百分點）'
+  : TYPE[st.election] === 'ref' ? '同意率（%）' : '藍綠差距（綠−藍，百分點）';
 
 const maps = ['L', 'R'].map(side => {
   const svg = d3.select('#map' + side);
@@ -127,6 +144,7 @@ function national(election) {
   return out;
 }
 function fillR(code) {
+  if (st.metric === 'swing') { const v = swing(code); return v == null ? NODATA : swingScale(v); }
   const u = unit(code);
   if (!u) return NODATA;
   if (TYPE[st.election] === 'ref') return yesScale(u.yes);
@@ -168,12 +186,14 @@ function update() {
   const a = allowed();
   if (!a.includes(st.level)) st.level = a[0];
   if (TYPE[st.election] === 'ref') st.metric = 'result';
+  if (st.metric === 'swing' && st.election !== 'mayor') st.metric = 'bg';   // 變化量只有 2026 縣市長對 2022 縣市長
   st.hover = null;
   for (const [id, key] of [['seg-level', 'level'], ['seg-metric', 'metric']])
     d3.selectAll(`#${id} button`).classed('on', function () { return this.dataset.v === st[key]; });
   d3.selectAll('#seg-level button').property('disabled', function () { return !a.includes(this.dataset.v); });
   d3.select('#seg-metric button[data-v=result]').text({ cand: '最高票政黨', party: '政黨得票', ref: '同意率' }[TYPE[st.election]]);
   d3.select('#seg-metric button[data-v=bg]').property('disabled', TYPE[st.election] === 'ref');
+  d3.select('#seg-metric button[data-v=swing]').property('disabled', st.election !== 'mayor');
   d3.select('#sel-election').property('value', st.election);
   d3.select('#sel-var').property('value', st.lvar);
   makeLeftScale();
@@ -273,6 +293,7 @@ function tip(e, f, m) {
   const code = f.properties[CODE[st.level]], u = unit(code);
   let s = label(f);
   if (m.side === 'L') s += `｜${varText(VARS[st.lvar].get(code))}`;
+  else if (st.metric === 'swing') { const v = swing(code); s += v == null ? '｜無法比較' : `｜綠營 ${signed(v)} 百分點`; }
   else if (u) {
     const r = u.rows[0];
     s += TYPE[st.election] === 'ref' ? `｜同意 ${pct(u.yes)}`
@@ -322,7 +343,9 @@ function tally() {
 }
 function renderLegendR() {
   const el = d3.select('#legendR').html('');
-  if (TYPE[st.election] === 'ref') gradLegend(el, '同意票占有效票比例', `linear-gradient(90deg,${NO},#f7f7f7,${YES})`, ['30%', '50%', '70%']);
+  if (st.metric === 'swing') gradLegend(el, '民進黨兩黨相對得票率的變化，2022→2026 縣市長（百分點）',
+    `linear-gradient(90deg,${PARTY[KMT]},#f7f7f7,${PARTY[DPP]})`, ['−15', '0', '+15'], '兩黨相對得票率＝民進黨／（民進黨＋國民黨）；任一黨未提名的縣市不計');
+  else if (TYPE[st.election] === 'ref') gradLegend(el, '同意票占有效票比例', `linear-gradient(90deg,${NO},#f7f7f7,${YES})`, ['30%', '50%', '70%']);
   else if (st.metric === 'bg') gradLegend(el, '民進黨得票率 − 國民黨得票率（百分點）', `linear-gradient(90deg,${PARTY[KMT]},#f7f7f7,${PARTY[DPP]})`,
     ['藍 +30', '0', '綠 +30'], '某黨在該選舉未提名時以 0 計');
   else {
@@ -451,7 +474,7 @@ function renderScatter() {
   for (const t of xt) { ctx.fillText(d3.format('~s')(t), x(t), H - m.b + 12); line(x(t), H - m.b, x(t), m.t, '#ccc', .5); }
   ctx.textAlign = 'right';
   for (const t of y.ticks(5)) { ctx.fillText(t, m.l - 4, y(t) + 3); line(m.l, y(t), W - m.r, y(t), '#ccc', .5); }
-  const mid = TYPE[st.election] === 'ref' ? 50 : 0;   // 藍綠持平／同意過半的基準線
+  const mid = TYPE[st.election] === 'ref' && st.metric !== 'swing' ? 50 : 0;   // 藍綠持平／同意過半的基準線
   if (y.domain()[0] < mid && y.domain()[1] > mid) line(m.l, y(mid), W - m.r, y(mid), '#555', 1);
   ctx.textAlign = 'center'; ctx.fillStyle = '#333';
   ctx.fillText(V.label, (m.l + W - m.r) / 2, H - 3);
