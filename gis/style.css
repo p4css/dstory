@@ -1,0 +1,71 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 14px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  color: #222; background: #fff; display: flex; flex-direction: column;
+}
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+  padding: 8px 12px; border-bottom: 1px solid #ccc;
+}
+h1 { font-size: 16px; margin: 0 8px 0 0; }
+.ctl { display: flex; align-items: center; gap: 6px; }
+.lab { color: #666; font-size: 12px; }
+.seg { display: flex; }
+.seg button {
+  font: inherit; padding: 3px 10px; border: 1px solid #999; background: #fff; color: #222;
+  margin-left: -1px; cursor: pointer;
+}
+.seg button:first-child { margin-left: 0; }
+.seg button.on { background: #222; color: #fff; border-color: #222; }
+.seg button:disabled { color: #bbb; border-color: #ccc; cursor: default; }
+
+main { flex: 1; display: flex; min-height: 0; }
+#mapwrap { flex: 1; position: relative; min-width: 0; background: #f4f6f8; }
+#map { width: 100%; height: 100%; display: block; cursor: grab; }
+#crumb { position: absolute; top: 8px; right: 10px; z-index: 2; font-size: 13px; background: #fff; border: 1px solid #ccc; padding: 2px 8px; }
+#crumb a { color: #0645ad; cursor: pointer; text-decoration: underline; }
+#legend { position: absolute; left: 10px; bottom: 10px; background: #fff; border: 1px solid #ccc; padding: 6px 8px; font-size: 12px; max-width: 260px; }
+#legend .row { display: flex; align-items: center; gap: 6px; }
+#legend .sw, .sw { width: 12px; height: 12px; display: inline-block; border: 1px solid rgba(0,0,0,.25); flex: none; }
+#legend .grad { height: 10px; width: 180px; border: 1px solid #999; }
+#legend .ticks { display: flex; justify-content: space-between; width: 180px; color: #555; }
+#legend .note { color: #666; margin-top: 4px; }
+#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #555; background: #f4f6f8; }
+#tip {
+  position: absolute; pointer-events: none; z-index: 3; background: #fff; border: 1px solid #555;
+  padding: 3px 7px; font-size: 12px; white-space: nowrap;
+}
+.unit { stroke: #fff; stroke-width: .3; vector-effect: non-scaling-stroke; cursor: pointer; }
+.hl { fill: none; stroke: #000; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.hl.pin { stroke-width: 2.8; }
+.b-town { fill: none; stroke: #444; stroke-width: .6; vector-effect: non-scaling-stroke; pointer-events: none; }
+.b-county { fill: none; stroke: #111; stroke-width: 1.1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.inset-frame { fill: #f4f6f8; stroke: #888; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.inset-label { font-size: 11px; fill: #444; }
+.mlabel { font-size: 11px; fill: #111; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; }
+
+#panel { width: 340px; flex: none; border-left: 1px solid #ccc; padding: 10px 12px; overflow-y: auto; }
+#panel h2 { font-size: 15px; margin: 0 0 4px; }
+#panel h3 { font-size: 13px; margin: 12px 0 4px; color: #444; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
+.meta { color: #555; font-size: 12px; margin-bottom: 6px; }
+.cand { margin: 6px 0; }
+.cand .top { display: flex; justify-content: space-between; gap: 8px; }
+.cand .nm { font-weight: 600; }
+.cand .pt { font-weight: 400; color: #555; font-size: 12px; margin-left: 4px; }
+.cand .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar { height: 8px; background: #eee; }
+.bar i { display: block; height: 100%; }
+.flag { font-size: 12px; background: #fff7d6; border: 1px solid #e0c96a; padding: 2px 6px; margin: 4px 0; }
+.count { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.count .n { margin-left: auto; font-variant-numeric: tabular-nums; }
+.hint { color: #777; font-size: 12px; }
+.src { color: #888; font-size: 11px; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 6px; }
+#detail { min-height: 120px; }
+
+@media (max-width: 800px) {
+  main { flex-direction: column; }
+  #mapwrap { flex: none; height: 62vh; }
+  #panel { width: auto; border-left: 0; border-top: 1px solid #ccc; overflow: visible; }
+  body { height: auto; }
+}
