@@ -10,16 +10,6 @@
 <header>
   <h1>選舉地圖</h1>
   <div class="ctl">
-    <span class="lab">選舉</span>
-    <div class="seg" id="seg-election">
-      <button data-v="mayor">2026 縣市長</button>
-      <button data-v="council">2026 議員</button>
-      <button data-v="referendum">2026 公投</button>
-      <button data-v="president2024">2024 總統</button>
-      <button data-v="mayor2022">2022 縣市長</button>
-    </div>
-  </div>
-  <div class="ctl">
     <span class="lab">單位</span>
     <div class="seg" id="seg-level">
       <button data-v="county">縣市</button>
@@ -27,27 +17,42 @@
       <button data-v="village">村里</button>
     </div>
   </div>
-  <div class="ctl">
-    <span class="lab">上色</span>
-    <div class="seg" id="seg-metric">
-      <button data-v="result">最高票政黨</button>
-      <button data-v="bg">藍綠差距</button>
-      <button data-v="turnout">投票率</button>
-    </div>
-  </div>
+  <div id="crumb"></div>
 </header>
 <main>
-  <section id="mapwrap">
-    <div id="crumb"></div>
-    <svg id="map" role="img" aria-label="選舉結果地圖"></svg>
-    <div id="legend"></div>
-    <div id="tip" hidden></div>
-    <div id="loading">載入資料中…</div>
+  <section class="mapcol">
+    <div class="mapbar">
+      <span class="lab">左圖｜觀察變項</span>
+      <select id="sel-var"></select>
+    </div>
+    <div class="mapwrap" id="wrapL">
+      <svg id="mapL" class="map" role="img" aria-label="觀察變項地圖"></svg>
+      <div class="legend" id="legendL"></div>
+      <div class="tip" hidden></div>
+      <div class="loading">載入資料中…</div>
+    </div>
+  </section>
+  <section class="mapcol">
+    <div class="mapbar">
+      <span class="lab">右圖｜選舉</span>
+      <select id="sel-election"></select>
+      <div class="seg" id="seg-metric">
+        <button data-v="result">最高票政黨</button>
+        <button data-v="bg">藍綠差距</button>
+      </div>
+    </div>
+    <div class="mapwrap" id="wrapR">
+      <svg id="mapR" class="map" role="img" aria-label="選舉結果地圖"></svg>
+      <div class="legend" id="legendR"></div>
+      <div class="tip" hidden></div>
+      <div class="loading">載入資料中…</div>
+    </div>
   </section>
   <aside id="panel">
     <div id="summary"></div>
+    <div id="scatter"></div>
     <div id="detail"></div>
-    <p class="src">資料：2026 年為中央選舉委員會各投開票所得票數一覽表（2026-11-28 開票）；2022、2024 年為中選會選舉及公投資料庫，並對應到 2026 年的村里界，整併或新設的村里可能無資料；界線：內政部國土測繪中心村里界圖（2026-08）。議員以政黨得票加總呈現；原始檔未註記當選與否。</p>
+    <p class="src">資料：2026 年選舉為中央選舉委員會各投開票所得票數一覽表（2026-11-28 開票）；2022、2024 年為中選會選舉及公投資料庫，並對應到 2026 年的村里界，整併或新設的村里可能無資料。人口年齡為內政部戶政司 2026 年 10 月底統計，教育程度為 2025 年底（15 歲以上）。界線：內政部國土測繪中心村里界圖（2026-08）。議員以政黨得票加總呈現；原始檔未註記當選與否。相關係數只描述地區層次的共變，不能推論個人的投票行為。</p>
   </aside>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
