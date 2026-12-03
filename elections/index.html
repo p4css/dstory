@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資料整理流程</title>
+<style>
+:root {
+  --bg: #fff; --panel: #f6f6f4; --line: #d6d6d2; --text: #1f2328; --muted: #6b7076;
+  --accent: #1f5fa8; --na: #fbe3e0; --code-bg: #f1f1ee;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header a.nav { color: var(--accent); font-size: 13px; white-space: nowrap; }
+header .meta { color: var(--muted); font-size: 12px; flex: 1; }
+button { font: inherit; padding: 3px 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+#graph { flex: 0 0 auto; height: 300px; overflow: auto; border-bottom: 1px solid var(--line); background: #fcfcfb; resize: vertical; }
+#graph svg { display: block; }
+.edge { fill: none; stroke: #b9b9b4; stroke-width: 1.5; }
+.edge.out { stroke: var(--accent); stroke-width: 2; }
+/* 輸入的連線：橘色虛線朝選取的節點流動，加箭頭 */
+.edge.in, .edge.hin { stroke: #d9730d; stroke-width: 3; stroke-dasharray: 9 6; marker-end: url(#arrIn); animation: flowIn .7s linear infinite; }
+@keyframes flowIn { from { stroke-dashoffset: 15; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .edge.in, .edge.hin { animation: none; } }
+.node { cursor: pointer; }
+.node rect.box { fill: #fff; stroke: var(--line); }
+.node.sel rect.box { fill: #fff1a8; stroke: var(--accent); stroke-width: 2.5; }
+.node.src rect.box, .node.hsrc rect.box { stroke: #d9730d; stroke-width: 2; }
+.node:hover rect.box { stroke: var(--accent); }
+.node .verb { font: 600 12.5px var(--mono); }
+.node .dim { font-size: 11px; fill: var(--muted); }
+.node .lbl { font-size: 11px; fill: var(--muted); }
+.node .mtitle { font-size: 13.5px; font-weight: 600; }
+.node .out { font-family: var(--mono); fill: var(--accent); }
+.node rect.outbox { stroke: #1f2328; stroke-width: 1.5; }
+.node.ghost rect.box { stroke-dasharray: 4 3; fill: #f3f3f0; }
+.node.ghost .verb { fill: var(--muted); }
+#crumb a { color: var(--accent); }
+code.obj { font: 600 12px var(--mono); color: var(--accent); }
+ol.steps { margin: 0; padding-left: 22px; } ol.steps code { font: 600 12px var(--mono); }
+.node rect.issue { fill: #fff4e5; stroke: #d9730d; stroke-width: 1.5; }
+.node rect.manual { stroke: #6b4fbb; stroke-dasharray: 5 3; stroke-width: 1.5; }
+.node .badge { font-size: 12px; font-weight: 700; }
+.node .b-issue { fill: #d9730d; } .node .b-manual { fill: #6b4fbb; }
+.box-issue, .box-manual { padding: 6px 8px; margin: 8px 0 0; background: #fff; }
+.box-issue { border: 1px solid #d9730d; border-left-width: 4px; background: #fff4e5; }
+.box-manual { border: 1px dashed #6b4fbb; border-left: 4px solid #6b4fbb; }
+.box-issue b { color: #b85c00; } .box-manual b { color: #6b4fbb; }
+#meta .iss { color: #b85c00; font-weight: 600; } #meta .man { color: #6b4fbb; font-weight: 600; }
+.legend { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.legend i { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin: 0 3px 0 10px; }
+ol.steps li.li-issue::marker { color: #d9730d; } ol.steps .mk { font-weight: 700; }
+.node .warn { fill: #c0392b; font-size: 11px; }
+
+#bottom { flex: 1; display: flex; min-height: 0; }
+#info { flex: 0 0 360px; overflow: auto; border-right: 1px solid var(--line); padding: 10px 12px; background: var(--panel); }
+#info h2 { font-size: 15px; margin: 0 0 2px; }
+#info h3 { font-size: 12px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
+#info p { margin: 0 0 4px; }
+.tag { display: inline-block; font: 600 12px var(--mono); color: #fff; padding: 0 6px; margin-right: 6px; }
+.prompt { border-left: 3px solid var(--accent); padding: 2px 8px; background: #fff; }
+pre { font: 12.5px/1.55 var(--mono); background: var(--code-bg); border: 1px solid var(--line); padding: 8px; margin: 0; overflow: auto; white-space: pre; }
+.kw { color: #1f5fa8; font-weight: 700; }   /* tidyverse 動詞 */
+.fn { color: #6f42c1; }                     /* 其他函式 */
+.str { color: #a5380d; }
+.num { color: #0a7d6c; }
+.op { color: #b02a6b; }
+.arg { color: #8a6d00; }
+.rk { color: #b02a6b; font-weight: 600; }
+.cm { color: #7a7f85; font-style: italic; }
+ul { margin: 0; padding-left: 18px; }
+.chg td { padding: 0 10px 0 0; vertical-align: top; }
+.chg td:first-child { color: var(--muted); white-space: nowrap; }
+.add { color: #1a7f37; } .rem { color: #c0392b; }
+.next { background: #fff; border: 1px solid var(--line); padding: 3px 8px; margin-bottom: 4px; }
+.next code { font: 600 12px var(--mono); color: var(--accent); }
+
+#data { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#tabs .sum { color: var(--muted); font-size: 12px; margin-left: 8px; flex: 1; }
+#view { flex: 1; overflow: auto; }
+.cards { display: flex; align-items: flex-start; gap: 8px; padding: 10px; min-width: min-content; }
+.card { flex: 0 0 190px; border: 1px solid var(--line); background: #fff; }
+.card .hd { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.card .hd b { font: 600 13px var(--mono); word-break: break-all; }
+.card .hd span { color: var(--muted); font-size: 11px; display: block; }
+.card .bd { padding: 6px 8px; font-size: 12px; }
+.bar { display: flex; align-items: center; gap: 6px; height: 18px; }
+.bar .v { flex: 0 0 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .b { background: #7fa6cf; height: 10px; }
+.bar .n { color: var(--muted); font-size: 11px; }
+.hist { display: flex; align-items: flex-end; gap: 1px; height: 46px; margin: 2px 0; }
+.hist div { flex: 1; background: #7fa6cf; min-height: 1px; }
+.rng { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.nabar { height: 4px; background: #e6e6e2; margin-top: 6px; }
+.nabar div { height: 4px; background: #d9534f; }
+.natxt { font-size: 11px; color: var(--muted); }
+.natxt.has { color: #c0392b; }
+table.grid { border-collapse: collapse; font-size: 12.5px; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 2px 8px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+table.grid th { position: sticky; top: 0; background: var(--panel); text-align: left; font: 600 12px var(--mono); }
+table.grid th small { display: block; font-weight: 400; color: var(--muted); }
+table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid td.na { background: var(--na); color: #a33; font-style: italic; }
+table.grid td.rn { color: var(--muted); text-align: right; background: var(--panel); }
+.pnote { padding: 6px 10px; font-size: 12.5px; background: #fff4e5; border-bottom: 1px solid #e8c9a0; position: sticky; left: 0; }
+table.grid tr.prob td { background: #fffaf2; } table.grid tr.prob td.rn { background: #fde9cc; color: #b85c00; font-weight: 600; }
+table.grid tr.prob td.na { background: #f9cfc9; }
+table.grid tr.sep td { border-top: 3px solid #d9730d; }
+.figwrap img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+.more { padding: 6px 10px; color: var(--muted); font-size: 12px; }
+#work { flex: 1; display: flex; min-height: 0; }
+#left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* R 程式碼面板：停靠在右邊，和流程圖並排、互相連動 */
+#script { display: none; flex: 0 0 44%; min-width: 0; border-left: 1px solid var(--line); flex-direction: column; }
+#script.open { display: flex; }
+#script .bar2 { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#script .bar2 b { flex: 1; font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#script .tip { padding: 3px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel); }
+#scriptCode { flex: 1; overflow: auto; background: var(--code-bg); padding: 8px 8px 40px; font: 12.5px/1.55 var(--mono); }
+#scriptCode > div { white-space: pre; padding: 4px 8px; margin-bottom: 8px; border-left: 4px solid transparent; width: max-content; min-width: 100%; }
+#scriptCode .mhead { font-weight: 600; margin-top: 10px; } #scriptCode .mhead .cm { color: #1f2328; font-style: normal; }
+#scriptCode .blk { cursor: pointer; }
+#scriptCode .blk:hover, #scriptCode .blk.hov { background: #fffbe0; }
+#scriptCode .blk.sel, #scriptCode .mhead.sel { background: #fff1a8; outline: 1px solid var(--accent); border-left-color: var(--accent); }
+.node.hov rect.box { fill: #fff8cf; stroke: var(--accent); stroke-width: 2; }
+.node .no { font: 600 10.5px var(--mono); fill: var(--accent); }
+@media (max-width: 800px) { #bottom { flex-direction: column; overflow: auto; } #info { flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--line); } #view { min-height: 300px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>資料整理流程</h1>
+  <a class="nav" href="viz.html">視覺化 →</a>
+  <span id="crumb"></span>
+  <span class="meta" id="meta"></span>
+  <span class="legend"><i style="background:#fff4e5;border:1.5px solid #d9730d"></i>⚠ 未處理的問題<i style="border:1.5px dashed #6b4fbb"></i>✎ 人工介入</span>
+  <button id="btnScript">R 程式碼</button>
+</header>
+<div id="work">
+<div id="left">
+<div id="graph"></div>
+<div id="bottom">
+  <div id="info"></div>
+  <div id="data">
+    <div id="tabs">
+      <button data-v="profile" class="on">欄位概況</button>
+      <button data-v="table">表格</button>
+      <button data-v="fig" id="tabFig">圖</button>
+      <span class="sum" id="sum"></span>
+      <a id="dl" href="#" download>下載這一步的 CSV</a>
+    </div>
+    <div id="view"></div>
+  </div>
+</div>
+</div>
+<div id="script">
+  <div class="bar2"><b id="scriptTitle"></b><button id="btnCopy">複製</button><button id="btnSave">下載 .R</button><button id="btnClose">關閉</button></div>
+  <div class="tip">每一段對應流程圖上的一個節點（編號相同）。點程式碼會選到節點，點節點會捲到程式碼。</div>
+  <div id="scriptCode"></div>
+</div>
+</div>
+
+<script src="run/flow_data.js"></script>
+<script src="rhl.js"></script>
+<script>
+const F = window.FLOW, N = F.nodes, M = F.modules;
+const byId = Object.fromEntries(N.map(n => [n.id, n])), modById = Object.fromEntries(M.map(m => [m.id, m]));
+// 一般數字取兩位小數；很小的數字（係數、p 值）改用三位有效數字，才不會顯示成 0
+const fmt = x => { if (x == null) return ""; const v = Number(x), a = Math.abs(v);
+  return a > 0 && a < 0.01 ? (a < 1e-4 ? v.toExponential(2) : v.toPrecision(3)) : v.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// 每個模組：步驟、對外輸出、用到哪些其他模組的物件
+M.forEach(m => {
+  m.steps = N.filter(n => n.module === m.id);
+  m.ext = [...new Set(m.steps.flatMap(n => n.inputs).filter(i => byId[i].module !== m.id))];
+  m.inputs = [...new Set(m.ext.map(i => byId[i].module))];
+  m.declared = m.outputs.length > 0;               // 沒有宣告 @output 的模組，畫面上用最後一步代表
+  if (!m.outputs.length) m.outputs = [m.steps[m.steps.length - 1].id];
+  m.issues = m.steps.filter(n => n.issue); m.manuals = m.steps.filter(n => n.manual);
+});
+
+// 動詞分類與顏色（仿 Tableau Prep：輸入、清理、樞紐、彙總、合併、輸出）
+const CATS = [
+  [/^(read_|list\.files|fromJSON)/, "輸入", "#4a6d8c"],
+  [/^(write_)/, "輸出", "#555"],
+  [/^(ggplot|geom_)/, "視覺化", "#0a7d6c"],
+  [/^(lm|glm|tidy|glance|augment|t\.test|cor)/, "統計模型", "#8a3ffc"],
+  [/^pivot_|^unnest/, "轉換形狀", "#b0672a"],
+  [/^(summarise|count|group_by)/, "彙總", "#7a5aa6"],
+  [/_join$|^bind_/, "合併", "#2e8b6f"],
+  [/./, "清理", "#a8456b"],
+];
+const cat = v => CATS.find(c => c[0].test(v));
+const hl = window.hlR;
+
+// ---- 版面：欄 = 最長路徑深度，列 = 沿用主要輸入的列 ----
+function layout(nodes) {
+  const ids = new Set(nodes.map(n => n.id)), depth = {}, row = {};
+  const ins = n => n.inputs.filter(i => ids.has(i));
+  nodes.forEach(n => depth[n.id] = ins(n).length ? Math.max(...ins(n).map(i => depth[i])) + 1 : 0);
+  // 分支盡量靠近它被合併的地方（由後往前，貼齊最早的下游節點）
+  [...nodes].reverse().forEach(n => {
+    const kids = nodes.filter(m => m.inputs.includes(n.id));
+    if (kids.length) depth[n.id] = Math.min(...kids.map(k => depth[k.id])) - 1;
+  });
+  const used = new Set(); let maxRow = -1;
+  [...nodes].sort((a, b) => depth[a.id] - depth[b.id]).forEach(n => {
+    let r = ins(n).length ? row[ins(n)[0]] : maxRow + 1;
+    while (used.has(depth[n.id] + ":" + r)) r++;
+    row[n.id] = r; used.add(depth[n.id] + ":" + r); maxRow = Math.max(maxRow, r);
+  });
+  return { depth, row, maxRow, maxDepth: Math.max(...nodes.map(n => depth[n.id])), ins };
+}
+
+let mod = null;          // null = 模組總覽；否則為模組代號
+let sel = M[0].id;       // 總覽時是模組代號，模組內是步驟名稱
+let view = "profile";
+// 展示版（flow/publish.py 產生）只放部分 CSV，F.static_tables 列出有放的
+const hasCsv = n => !F.static_tables || F.static_tables.includes(n.id);
+const current = () => mod ? byId[sel] : byId[modById[sel].outputs[0]];
+
+function svgGraph(nodes, W, H, box) {
+  const L = layout(nodes), GX = 44, GY = 46, PAD = 18;
+  const X = n => PAD + L.depth[n.id] * (W + GX), Y = n => PAD + L.row[n.id] * (H + GY);
+  const nb = Object.fromEntries(nodes.map(n => [n.id, n]));
+  let s = `<svg width="${PAD * 2 + (L.maxDepth + 1) * (W + GX)}" height="${PAD * 2 + (L.maxRow + 1) * (H + GY)}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrIn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d9730d"/></marker></defs>`;
+  const srcs = new Set(nb[sel] ? L.ins(nb[sel]) : []), plain = [], lit = [];
+  nodes.forEach(n => L.ins(n).forEach(i => {
+    const a = nb[i], x1 = X(a) + W, y1 = Y(a) + H / 2, x2 = X(n), y2 = Y(n) + H / 2, mx = (x1 + x2) / 2;
+    (n.id === sel || i === sel ? lit : plain).push(`<path class="edge${n.id === sel ? " in" : i === sel ? " out" : ""}" data-from="${i}" data-to="${n.id}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`);
+  }));
+  s += plain.join("") + lit.join("");   // 亮起來的連線畫在上層
+  nodes.forEach(n => s += `<g class="node${n.id === sel ? " sel" : ""}${srcs.has(n.id) ? " src" : ""}${n.ghost ? " ghost" : ""}" data-id="${n.id}" transform="translate(${X(n)},${Y(n)})">${box(n)}</g>`);
+  return s + "</svg>";
+}
+const short = (s, k) => s.length > k ? s.slice(0, k - 1) + "…" : s;
+
+function drawGraph() {
+  const g = document.getElementById("graph");
+  if (!mod) {
+    const W = 190, H = 54;
+    g.innerHTML = svgGraph(M, W, H, m => {
+      const o = byId[m.outputs[0]];
+      const bd = (m.issues.length ? `<tspan class="b-issue">⚠ ${m.issues.length}</tspan>` : "") + (m.manuals.length ? `<tspan class="b-manual" dx="6">✎ ${m.manuals.length}</tspan>` : "");
+      return `<title>${esc(m.desc || m.title)}</title><rect class="box${m.issues.length ? " issue" : ""}" width="${W}" height="${H}"/><rect width="5" height="${H}" fill="#1f5fa8"/>
+        <text class="badge" x="${W - 8}" y="18" text-anchor="end">${bd}</text>
+        <text class="mtitle" x="12" y="18">${esc(short(m.title, m.issues.length && m.manuals.length ? 9 : m.issues.length || m.manuals.length ? 11 : 14))}</text>
+        <text class="dim" x="12" y="34">${m.steps.length} 個步驟</text>
+        <text class="dim" x="12" y="48"><tspan class="out">${esc(o.id)}</tspan>　${fmt(o.nrow)} × ${o.ncol}</text>`;
+    });
+    g.querySelectorAll(".node").forEach(e => {
+      e.onclick = () => { sel = e.dataset.id; render(); };
+      e.ondblclick = () => enter(e.dataset.id);
+    });
+    return;
+  }
+  const m = modById[mod], W = 132, H = 40;
+  const nodes = [...m.ext.map(i => ({ ...byId[i], inputs: [], ghost: true })), ...m.steps];
+  g.innerHTML = svgGraph(nodes, W, H, n => {
+    const c = cat(n.verb), out = m.outputs.includes(n.id);
+    if (n.ghost) return `<title>來自模組「${esc(modById[n.module].title)}」，點一下前往</title>
+      <rect class="box" width="${W}" height="${H}"/>
+      <text class="verb" x="10" y="16">${esc(short(n.id, 16))}</text>
+      <text class="dim" x="10" y="32">${fmt(n.nrow)} × ${n.ncol}</text>
+      <text class="lbl" x="0" y="${H + 14}">↗ ${esc(short(modById[n.module].title, 10))}</text>`;
+    return `<title>${esc(n.label)}</title>
+      <rect class="box${out ? " outbox" : ""}${n.issue ? " issue" : n.manual ? " manual" : ""}" width="${W}" height="${H}"/><rect width="5" height="${H}" fill="${c[2]}"/>
+      <text class="badge" x="${W - 6}" y="16" text-anchor="end">${n.issue ? `<tspan class="b-issue">⚠</tspan>` : ""}${n.manual ? `<tspan class="b-manual" dx="3">✎</tspan>` : ""}</text>
+      <text class="verb" x="12" y="16">${esc(n.verb)}</text>
+      <text class="dim" x="12" y="32">${fmt(n.nrow)} × ${n.ncol}</text>
+      ${n.n_na ? `<text class="warn" x="${W - 6}" y="32" text-anchor="end">NA ${fmt(n.n_na)}</text>` : ""}
+      <text class="lbl" x="0" y="${H + 14}"><tspan class="no">${m.steps.indexOf(n) + 1}</tspan> ${out ? "★ " : ""}${esc(short(n.label, out ? 8 : 10))}</text>`;
+  });
+  g.querySelectorAll(".node").forEach(e => e.onclick = () => {
+    const n = byId[e.dataset.id];
+    if (n.module !== mod) enter(n.module, n.id); else { sel = n.id; if (n.fig) view = "fig"; render(); }
+  });
+}
+// 節點與程式碼互相標示：滑過其中一邊，另一邊跟著亮
+function linkHover() {
+  const pair = id => [document.querySelector(`#graph .node[data-id="${id}"]`), document.querySelector(`#scriptCode [data-id="${id}"]`)];
+  document.querySelectorAll("#graph .node, #scriptCode .blk").forEach(e => {
+    e.onmouseenter = () => {
+      pair(e.dataset.id).forEach(x => x && x !== e && x.classList.add("hov"));
+      // 滑過時也標出它的輸入從哪裡來
+      document.querySelectorAll(`#graph .edge[data-to="${e.dataset.id}"]`).forEach(p => {
+        p.classList.add("hin");
+        const a = document.querySelector(`#graph .node[data-id="${p.dataset.from}"]`); if (a) a.classList.add("hsrc");
+      });
+    };
+    e.onmouseleave = () => {
+      pair(e.dataset.id).forEach(x => x && x.classList.remove("hov"));
+      document.querySelectorAll("#graph .hin, #graph .hsrc").forEach(x => x.classList.remove("hin", "hsrc"));
+    };
+  });
+}
+
+function enter(id, step) { mod = id; sel = step || modById[id].steps[0].id; if (byId[sel].fig) view = "fig"; render(); if (!step) document.getElementById("graph").scrollLeft = 0; }
+function leave() { sel = mod; mod = null; render(); }
+
+function moduleInfo(m) {
+  const tbl = id => `<code class="obj">${esc(id)}</code>　${fmt(byId[id].nrow)} 列 × ${byId[id].ncol} 欄`;
+  let h = `<h2>${esc(m.title)}</h2>`;
+  if (m.desc) h += `<p>${esc(m.desc)}</p>`;
+  h += `<p><button id="btnEnter">打開模組，看 ${m.steps.length} 個步驟 →</button></p>`;
+  h += `<h3>輸入（來自其他模組）</h3>` + (m.ext.length ? `<ul>${m.ext.map(i => `<li>${tbl(i)}（${esc(modById[byId[i].module].title)}）</li>`).join("")}</ul>` : `<p>沒有，直接讀原始檔</p>`);
+  h += `<h3>輸出（交給其他模組）</h3><ul>${m.outputs.map(o => `<li>${tbl(o)}</li>`).join("")}</ul>`;
+  if (m.issues.length) h += `<h3>未處理的問題（${m.issues.length}）</h3>` + m.issues.map(n => `<div class="box-issue"><b>⚠ <a href="#" data-go="${n.id}">${esc(n.id)}</a></b>　${esc(n.label)}<br>${esc(n.issue)}</div>`).join("");
+  if (m.manuals.length) h += `<h3>人工介入的節點（${m.manuals.length}）</h3>` + m.manuals.map(n => `<div class="box-manual"><b>✎ <a href="#" data-go="${n.id}">${esc(n.id)}</a></b>　${esc(n.label)}<br>${esc(n.manual)}</div>`).join("");
+  h += `<h3>步驟</h3><ol class="steps">${m.steps.map(n => `<li${n.issue ? ' class="li-issue"' : ""}><code style="color:${cat(n.verb)[2]}">${esc(n.verb)}</code>　${n.issue ? '<span class="mk" style="color:#d9730d">⚠</span> ' : ""}${n.manual ? '<span class="mk" style="color:#6b4fbb">✎</span> ' : ""}${esc(n.label)}</li>`).join("")}</ol>`;
+  h += `<h3>R 程式碼（${esc(m.file)}）</h3><pre>${hl(m.script)}</pre>`;
+  return h;
+}
+
+function stepInfo(n) {
+  const c = cat(n.verb), ch = n.change;
+  let h = `<h2><span class="tag" style="background:${c[2]}">${esc(n.verb)}</span>${esc(c[1])}</h2><p>${esc(n.label)}</p>`;
+  if (n.issue) h += `<div class="box-issue"><b>⚠ 未處理的問題</b><br>${esc(n.issue)}</div>`;
+  if (n.manual) h += `<div class="box-manual"><b>✎ 人工介入</b><br>${esc(n.manual)}</div>`;
+  if (n.prompt) h += `<h3>學生的指令</h3><p class="prompt">${esc(n.prompt)}</p>`;
+  if (n.why) h += `<h3>為什麼要做這一步</h3><p>${esc(n.why)}</p>`;
+  h += `<h3>R 程式碼</h3><pre>${hl(n.code)}</pre>`;
+  h += `<h3>這一步改變了什麼</h3><table class="chg">`;
+  if (ch) {
+    const dr = n.nrow - ch.rows_before, dc = n.ncol - ch.cols_before;
+    const d = x => x === 0 ? "不變" : `<span class="${x > 0 ? "add" : "rem"}">${x > 0 ? "+" : "−"}${fmt(Math.abs(x))}</span>`;
+    h += `<tr><td>輸入</td><td>${n.inputs.map(esc).join("、")}</td></tr>
+      <tr><td>列數</td><td>${fmt(ch.rows_before)} → ${fmt(n.nrow)}（${d(dr)}）</td></tr>
+      <tr><td>欄數</td><td>${ch.cols_before} → ${n.ncol}（${d(dc)}）</td></tr>`;
+    if (ch.added.length) h += `<tr><td>新增欄</td><td class="add">${ch.added.map(esc).join("、")}</td></tr>`;
+    if (ch.removed.length) h += `<tr><td>移除欄</td><td class="rem">${ch.removed.map(esc).join("、")}</td></tr>`;
+    h += `<tr><td>缺漏值</td><td>${fmt(byId[ch.from].n_na)} → ${fmt(n.n_na)}</td></tr>`;
+  } else {
+    h += `<tr><td>結果</td><td>${fmt(n.nrow)} 列 × ${n.ncol} 欄</td></tr><tr><td>缺漏值</td><td>${fmt(n.n_na)}</td></tr>`;
+  }
+  h += `</table>`;
+  if (n.notes.length) h += `<h3>檢查</h3><ul>${n.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  if (n.nexts.length) h += `<h3>建議的下一步</h3>` + n.nexts.map(x => {
+    const m = x.match(/^([\w.]+)\s*[:：]\s*(.*)$/);
+    return `<div class="next">${m ? `<code>${esc(m[1])}</code>　${esc(m[2])}` : esc(x)}</div>`;
+  }).join("");
+  return h;
+}
+
+function drawProfile(n) {
+  return `<div class="cards">` + n.columns.map(c => {
+    let b = "";
+    if (c.hist) {
+      const mx = Math.max(...c.hist);
+      b = `<div class="hist">${c.hist.map(v => `<div style="height:${v / mx * 100}%" title="${fmt(v)}"></div>`).join("")}</div>
+        <div class="rng"><span>${fmt(c.min)}</span><span>平均 ${fmt(c.mean)}</span><span>${fmt(c.max)}</span></div>`;
+    } else if (c.top) {
+      const mx = c.top[0].n;
+      b = c.top.map(t => `<div class="bar"><span class="v" title="${esc(t.value)}">${esc(t.value)}</span><span class="b" style="width:${t.n / mx * 50}px"></span><span class="n">${fmt(t.n)}</span></div>`).join("");
+    } else if (c.min != null) b = `<div>單一值 ${fmt(c.min)}</div>`;
+    else b = `<div class="natxt">全部是缺漏值</div>`;
+    const p = n.nrow ? c.n_na / n.nrow * 100 : 0;
+    return `<div class="card"><div class="hd"><b>${esc(c.name)}</b><span>&lt;${c.type}&gt;　${c.n_distinct == null ? "" : fmt(c.n_distinct) + " 種值"}</span></div>
+      <div class="bd">${b}<div class="nabar"><div style="width:${p}%"></div></div>
+      <div class="natxt${c.n_na ? " has" : ""}">缺漏 ${fmt(c.n_na)}（${p.toFixed(1)}%）</div></div></div>`;
+  }).join("") + `</div>`;
+}
+
+function drawTable(n) {
+  const num = n.columns.map(c => c.type === "dbl" || c.type === "int"), k = n.n_problem_shown || 0;
+  let h = "";
+  if (k) h += `<div class="pnote"><b>${fmt(n.n_problem)} 列需要留意</b>（有缺漏值、被標記，或是少數被對照表處理到的列），${k < n.n_problem ? `前 ${k} 列` : "全部"}排在最前面並以底色標示；左側是原始列號。</div>`;
+  h += `<table class="grid"><thead><tr><th>列號</th>${n.columns.map(c => `<th>${esc(c.name)}<small>&lt;${c.type}&gt;</small></th>`).join("")}</tr></thead><tbody>`;
+  n.preview.forEach((r, i) => {
+    h += `<tr${i < k ? ' class="prob"' : i === k && k ? ' class="sep"' : ""}><td class="rn">${fmt(n.preview_index[i])}</td>` + r.map((v, j) => v == null ? `<td class="na">NA</td>`
+      : `<td${num[j] ? ' class="num"' : ""}>${num[j] ? fmt(v) : esc(v)}</td>`).join("") + `</tr>`;
+  });
+  h += `</tbody></table>`;
+  if (n.nrow > n.preview.length) h += `<div class="more">只顯示 ${n.preview.length} 列，共 ${fmt(n.nrow)} 列；${hasCsv(n) ? `完整資料請下載 CSV${n.nrow > F.csv_rows ? `（CSV 只存前 ${fmt(F.csv_rows)} 列）` : ""}` : "展示版沒有放這一步的完整 CSV"}。</div>`;
+  return h;
+}
+
+function render() {
+  const n = current();
+  document.getElementById("crumb").innerHTML = mod
+    ? `<a href="#" id="back">全部模組</a> › <b>${esc(modById[mod].title)}</b>` : `<b>全部模組</b>`;
+  if (mod) document.getElementById("back").onclick = e => { e.preventDefault(); leave(); };
+  document.getElementById("meta").innerHTML = `${M.length} 個模組、${N.length} 個步驟　<span class="iss">⚠ ${N.filter(n => n.issue).length} 個未處理</span>　<span class="man">✎ ${N.filter(n => n.manual).length} 個人工介入</span>　執行於 ${F.run_at}`;
+  drawGraph(); drawScript();
+  const sn = document.querySelector("#graph .node.sel"); if (sn && sn.scrollIntoView) sn.scrollIntoView({ block: "center", inline: "center" });
+  document.getElementById("info").innerHTML = mod ? stepInfo(n) : moduleInfo(modById[sel]);
+  if (!mod) {
+    document.getElementById("btnEnter").onclick = () => enter(sel);
+    document.querySelectorAll("#info a[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); enter(byId[a.dataset.go].module, a.dataset.go); });
+  }
+  document.getElementById("info").scrollTop = 0;
+  document.getElementById("sum").textContent = `${mod ? "" : "模組輸出 "}${n.id}：${fmt(n.nrow)} 列 × ${n.ncol} 欄`;
+  document.getElementById("dl").href = `run/tables/${n.id}.csv`;
+  document.getElementById("dl").style.display = hasCsv(n) ? "" : "none";
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  const v = document.getElementById("view");
+  document.getElementById("tabFig").style.display = n.fig ? "" : "none";
+  if (view === "fig" && !n.fig) view = "profile";
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  v.innerHTML = view === "fig" ? `<div class="figwrap"><img src="run/${n.fig}?t=${encodeURIComponent(F.run_at)}" alt="${esc(n.label)}"><div class="more">這張圖由 R 執行上面的 ggplot2 程式碼產生。「表格」是這張圖使用的資料。</div></div>`
+    : view === "profile" ? drawProfile(n) : drawTable(n);
+  v.scrollTop = 0; v.scrollLeft = 0;
+}
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+// ---- R 程式碼面板：把每個步驟的說明寫成註解，和流程圖並排 ----
+const sc = document.getElementById("script");
+const cw = t => [...t].reduce((a, c) => a + (c.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
+// 把一段說明折成多行註解（中文算兩格寬；英文單字與程式片段不拆開）
+function note(head, text, width = 78) {
+  const out = [], ind = "#" + " ".repeat(cw(head) + 1); let line = "# " + head;
+  for (const tok of String(text).match(/[A-Za-z0-9_.()|>%~+=\-\/]+|./gu) || []) {
+    if (cw(line) + cw(tok) > width && line.trim() !== "#") { out.push(line.trimEnd()); line = ind + (tok === " " ? "" : tok); }
+    else line += tok;
+  }
+  out.push(line.trimEnd()); return out;
+}
+function stepText(n, k) {
+  const head = `# ── 步驟 ${k}｜${n.verb}｜${n.id} `, L = [head + "─".repeat(Math.max(4, 78 - cw(head)))];
+  L.push(...note("做什麼：", n.label));
+  if (n.prompt) L.push(...note("指令　：", `「${n.prompt}」`));
+  if (n.why) L.push(...note("為什麼：", n.why));
+  if (n.manual) L.push(...note("✎ 人工介入：", n.manual));
+  if (n.issue) L.push(...note("⚠ 未處理：", n.issue));
+  if (n.fig) L.push(`# 結果　：一張圖（用了 ${fmt(n.nrow)} 列資料）`);
+  else if (!/^(lm|glm)$/.test(n.verb)) L.push(`# 結果　：${fmt(n.nrow)} 列 × ${n.ncol} 欄` + (n.change ? `（輸入 ${n.change.from}：${fmt(n.change.rows_before)} 列 × ${n.change.cols_before} 欄）` : "") + (n.n_na ? `，缺漏值 ${fmt(n.n_na)} 個` : ""));
+  return L.join("\n") + "\n" + n.code;
+}
+function modHead(m) {
+  const bar = "# " + "═".repeat(76), setup = m.script.slice(0, Math.max(0, m.script.indexOf(m.steps[0].code))).trim();
+  const L = [bar, `# 模組：${m.title}（${m.file}）`];
+  if (m.desc) L.push(...note("", m.desc));
+  if (m.ext.length) L.push(...note("用到其他模組的：", m.ext.join("、")));
+  L.push(...note("交給其他模組的：", m.declared ? m.outputs.join("、") : "（沒有，這個模組是流程的終點）"), bar);
+  return L.join("\n") + (setup ? "\n" + setup : "");
+}
+const scriptMods = () => mod ? [modById[mod]] : M;
+const scriptText = () => scriptMods().map(m => [modHead(m), ...m.steps.map((n, i) => stepText(n, i + 1))].join("\n\n")).join("\n\n\n") + "\n";
+let scriptFor;                                     // 目前面板裡畫的是哪個範圍（模組代號或 "*"）
+function drawScript() {
+  if (!sc.classList.contains("open")) return;
+  const box = document.getElementById("scriptCode"), key = mod || "*";
+  if (scriptFor !== key) {
+    scriptFor = key;
+    document.getElementById("scriptTitle").textContent = mod ? modById[mod].file + "（加上註解）" : `全部 ${M.length} 個模組（依執行順序，加上註解）`;
+    box.innerHTML = scriptMods().map(m => `<div class="mhead" data-mod="${m.id}">${hl(modHead(m))}</div>` +
+      m.steps.map((n, i) => `<div class="blk" data-id="${n.id}" style="border-left-color:${cat(n.verb)[2]}">${hl(stepText(n, i + 1))}</div>`).join("")).join("");
+    box.querySelectorAll(".blk").forEach(e => e.onclick = () => {
+      if (window.getSelection().toString()) return;          // 正在選取文字時不要跳走
+      const n = byId[e.dataset.id];
+      if (n.module !== mod) enter(n.module, n.id); else { sel = n.id; if (n.fig) view = "fig"; render(); }
+    });
+    box.querySelectorAll(".mhead").forEach(e => e.onclick = () => { if (!mod) { sel = e.dataset.mod; render(); } });
+    box.scrollTop = 0;
+  }
+  box.querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+  const cur = box.querySelector(mod ? `.blk[data-id="${sel}"]` : `.mhead[data-mod="${sel}"]`);
+  if (cur) { cur.classList.add("sel"); cur.scrollIntoView({ block: mod ? "nearest" : "start", inline: "nearest" }); }
+  linkHover();
+}
+const setScript = on => { sc.classList.toggle("open", on); document.getElementById("btnScript").classList.toggle("on", on); try { localStorage.setItem("flowScript", on ? "1" : ""); } catch (_) {} if (on) { scriptFor = null; drawScript(); } };
+document.getElementById("btnScript").onclick = () => setScript(!sc.classList.contains("open"));
+document.getElementById("btnClose").onclick = () => setScript(false);
+document.getElementById("btnCopy").onclick = () => navigator.clipboard.writeText(scriptText());
+document.getElementById("btnSave").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([scriptText()], { type: "text/plain;charset=utf-8" }));
+  a.download = mod ? modById[mod].file.split("/").pop().replace(/\.R$/, "_annotated.R") : "all_modules_annotated.R"; a.click(); URL.revokeObjectURL(a.href);
+};
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (mod) leave(); return; }
+  const list = mod ? modById[mod].steps : M, i = list.findIndex(n => n.id === sel);
+  if (e.key === "ArrowRight" && i < list.length - 1) { sel = list[i + 1].id; render(); }
+  if (e.key === "ArrowLeft" && i > 0) { sel = list[i - 1].id; render(); }
+  if (e.key === "Enter" && !mod) enter(sel);
+});
+// 網址帶 #步驟名稱 時直接打開那個節點（視覺化頁面加入新圖後會這樣連過來）
+const go = decodeURIComponent(location.hash.slice(1));
+try { if (localStorage.getItem("flowScript")) { sc.classList.add("open"); document.getElementById("btnScript").classList.add("on"); } } catch (_) {}
+if (byId[go]) enter(byId[go].module, go); else render();
+window.addEventListener("hashchange", () => { const g = decodeURIComponent(location.hash.slice(1)); if (byId[g]) enter(byId[g].module, g); });
+</script>
+</body>
+</html>

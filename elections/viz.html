@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>視覺化</title>
+<style>
+:root {
+  --bg: #fff; --panel: #f6f6f4; --line: #d6d6d2; --text: #1f2328; --muted: #6b7076;
+  --accent: #1f5fa8; --dim: #1f5fa8; --mea: #0a7d6c;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header a { color: var(--accent); font-size: 13px; }
+header .meta { color: var(--muted); font-size: 12px; flex: 1; }
+select, button { font: inherit; padding: 2px 6px; border: 1px solid var(--line); background: #fff; }
+#main { flex: 1; display: flex; min-height: 0; }
+#fields { flex: 0 0 236px; overflow: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 8px; }
+h3 { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+#fields h3:first-child, #side h3:first-child { margin-top: 0; }
+.chip { display: block; padding: 2px 6px; margin-bottom: 3px; border: 1px solid var(--line); border-left: 4px solid var(--dim); background: #fff; cursor: grab; font-size: 13px; line-height: 1.3; }
+.chip.mea { border-left-color: var(--mea); }
+.chip small { display: block; font: 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#shelves { padding: 6px 10px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.shelf { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; border: 1px dashed var(--line); padding: 3px 6px; min-height: 30px; }
+.shelf.wide { grid-column: 1 / -1; }
+.shelf.over { border-color: var(--accent); background: #eef4fb; }
+.shelf > label { font-size: 12px; color: var(--muted); white-space: nowrap; flex: 0 0 78px; }
+.shelf select { font-size: 12.5px; max-width: 210px; color: var(--muted); }
+.pill { font-size: 12.5px; padding: 0 2px 0 7px; color: #fff; background: var(--dim); cursor: grab; white-space: nowrap; }
+.pill.mea { background: var(--mea); }
+.pill b { cursor: pointer; padding: 0 5px; font-weight: 400; opacity: .8; } .pill b:hover { opacity: 1; }
+#opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+#opts label { color: var(--muted); font-size: 12px; margin-right: 3px; }
+#chart { flex: 1; overflow: auto; padding: 10px; }
+#msg, .pmsg { color: var(--muted); padding: 30px 10px; font-size: 13px; }
+#note { padding: 4px 10px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+#side { flex: 0 0 380px; overflow: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 8px 10px; }
+.vars dt { font-size: 13px; font-weight: 600; margin-top: 6px; } .vars dt code { font: 11px var(--mono); color: var(--muted); font-weight: 400; }
+.vars dd { margin: 0; font-size: 12.5px; color: #3a3f45; }
+table.st { border-collapse: collapse; font-size: 12px; width: 100%; background: #fff; }
+table.st th, table.st td { border: 1px solid var(--line); padding: 2px 5px; text-align: right; white-space: nowrap; }
+table.st th { background: #ececea; font-weight: 600; } table.st td:first-child, table.st th:first-child { text-align: left; white-space: normal; min-width: 120px; }
+.scroll { overflow-x: auto; }
+.hint { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.an { background: #fff; border: 1px solid var(--line); padding: 4px 6px; margin-bottom: 4px; font-size: 12.5px; }
+.an a { color: var(--accent); margin-right: 8px; white-space: nowrap; } .an .q { color: var(--muted); }
+.an button { float: right; font-size: 12px; color: #b3261e; cursor: pointer; margin-left: 6px; } .an button:disabled { opacity: .5; }
+#sideR { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+#plan { margin: 4px 0 6px; padding-left: 18px; font-size: 12.5px; } #plan code { font: 600 11.5px var(--mono); color: #6f42c1; }
+.row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.row label { flex: 0 0 64px; font-size: 12px; color: var(--muted); }
+.row input { flex: 1; min-width: 0; font: 12.5px var(--mono); padding: 2px 6px; border: 1px solid var(--line); }
+#addStep { border-color: var(--accent); color: #fff; background: var(--accent); cursor: pointer; }
+#addStep:disabled { opacity: .5; cursor: default; }
+#result { font-size: 12.5px; margin: 6px 0; } #result.err { color: #b3261e; }
+#result img { width: 100%; border: 1px solid var(--line); margin-top: 4px; background: #fff; }
+pre { font: 12px/1.5 var(--mono); background: #f1f1ee; border: 1px solid var(--line); padding: 8px; margin: 4px 0; overflow: auto; white-space: pre; max-height: 320px; }
+summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.kw { color: #1f5fa8; font-weight: 700; } .fn { color: #6f42c1; } .str { color: #a5380d; } .num { color: #0a7d6c; }
+.op { color: #b02a6b; } .arg { color: #8a6d00; } .rk { color: #b02a6b; font-weight: 600; } .cm { color: #7a7f85; font-style: italic; }
+@media (max-width: 1000px) { #main { flex-direction: column; overflow: auto; } #fields, #side { flex: 0 0 auto; border: 0; border-bottom: 1px solid var(--line); } #chart { min-height: 420px; } #shelves { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>視覺化</h1>
+  <a href="index.html">← 資料整理流程</a>
+  <span class="meta" id="meta"></span>
+  <label style="font-size:12px;color:var(--muted)">資料表</label>
+  <select id="src"></select>
+</header>
+<div id="main">
+  <div id="fields"></div>
+  <div id="center">
+    <div id="shelves"></div>
+    <div id="opts">
+      <span><label>圖形</label><select id="mark">
+        <option value="auto">自動</option><option value="point">點</option><option value="hex">密度（六角分箱）</option>
+        <option value="box">盒鬚圖</option><option value="bar">長條（統計量）</option><option value="ci">平均與 95% 信賴區間</option></select></span>
+      <span><label>分析單位</label><select id="level">
+        <option value="none">原始資料（一列一筆）</option><option value="town">彙總到鄉鎮市區</option><option value="county">彙總到縣市</option></select></span>
+      <span><label>統計量</label><select id="stat"><option value="mean">平均</option><option value="median">中位數</option><option value="sum">加總</option></select></span>
+      <span><label>篩選</label><select id="ffield"></select> <select id="fvalue"></select></span>
+      <span><input type="checkbox" id="trend"> <label for="trend">迴歸線與 95% 信賴帶</label></span>
+      <span><label>對數座標</label><input type="checkbox" id="logx"> <label for="logx">欄</label><input type="checkbox" id="logy"> <label for="logy">列</label></span>
+    </div>
+    <div id="chart"><div id="msg">載入資料中…</div></div>
+    <div id="note"></div>
+  </div>
+  <div id="side">
+    <div id="sideInfo"></div>
+    <div id="sideR">
+      <h3>用 R 做統計分析並加入流程</h3>
+      <p class="hint" id="addHint">依目前欄與列上的變項，由 R 執行下面的步驟，產出統計表與圖，成為「統計分析」模組裡的節點。</p>
+      <ol id="plan"></ol>
+      <div class="row"><label for="sname">分析名稱</label><input id="sname" spellcheck="false"></div>
+      <div class="row"><label for="sq">想問什麼</label><input id="sq" placeholder="（選填）這個分析要回答的問題"></div>
+      <button id="addStep">用 R 分析並加入流程</button>
+      <details><summary>看 R 程式碼</summary><pre id="step"></pre></details>
+      <div id="result"></div>
+      <h3>已加入的分析</h3>
+      <div id="added"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.16/dist/plot.umd.min.js"></script>
+<script src="run/flow_data.js"></script>
+<script src="rhl.js"></script>
+<script>
+const F = window.FLOW, byId = Object.fromEntries(F.nodes.map(n => [n.id, n]));
+const $ = id => document.getElementById(id), P = Plot;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const STAT = { mean: "平均", median: "中位數", sum: "加總" };
+const BLUE = "#4a6d8c", RED = "#c0392b";
+
+// 可以畫的資料表：各模組宣告的輸出（太大的中間表不列）
+const tables = F.modules.flatMap(m => m.outputs.map(o => ({ id: o, mod: m.title, n: byId[o] })))
+  .filter(t => t.n && t.n.nrow > 0 && t.n.nrow <= 50000 && !/unmatched|candidates/.test(t.id));
+let data = [], cols = [], dict = {}, st = {};
+
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
+    else if (c !== "\r") cur += c;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+const readCSV = async url => { const r = parseCSV((await (await fetch(url)).text()).replace(/^﻿/, "")); const h = r.shift(); return { head: h, rows: r.filter(x => x.length === h.length) }; };
+
+const col = name => cols.find(c => c.name === name);
+const isMea = name => { const c = col(name); return !!c && (c.type === "dbl" || c.type === "int"); };
+// 欄位的中文說明：flow/dictionary.csv（可用「資料表.欄位」指定某張表專用的說明）
+const info = name => dict[st.src + "." + name] || dict[name] || { label: name, unit: "", group: "其他", desc: "" };
+const lab = name => info(name).label;
+const axis = (name, extra) => name ? lab(name) + (extra ? `（${extra}）` : "") + (info(name).unit ? `（${info(name).unit}）` : "") : undefined;
+const num = (v, d = 2) => v == null || isNaN(v) ? "—" : v.toLocaleString("zh-TW", { maximumFractionDigits: d });
+
+async function loadTable(id) {
+  $("chart").innerHTML = `<div id="msg">載入資料中…</div>`;
+  cols = byId[id].columns;
+  const { head, rows } = await readCSV(`run/tables/${id}.csv`);
+  const mea = Object.fromEntries(head.map(h => [h, isMea(h)])), lgl = Object.fromEntries(head.map(h => [h, col(h) && col(h).type === "lgl"]));
+  data = rows.map(r => Object.fromEntries(head.map((h, i) => { const v = r[i]; return [h, v === "NA" || v === "" ? null : mea[h] ? +v : lgl[h] ? String(v).toUpperCase() : v]; })));
+  st = { src: id, cols: [], rows: [], color: "", size: "" };
+  const m = cols.map(c => c.name).filter(isMea);
+  const x = m.find(n => /pct_65up/.test(n)) || m[0], y = m.find(n => /mayor26_dpp_share/.test(n)) || m[1];
+  if (x) st.cols = [x]; if (y) st.rows = [y];
+  buildFields(); buildShelves(); draw();
+}
+
+// ---- 左邊：欄位清單（依主題分組，顯示中文說明） ----
+function buildFields() {
+  const groups = d3.groups(cols.filter(c => c.type !== "list"), c => info(c.name).group);
+  $("fields").innerHTML = groups.map(([g, list]) => `<h3>${esc(g)}</h3>` + list.map(c =>
+    `<span class="chip${isMea(c.name) ? " mea" : ""}" draggable="true" data-f="${esc(c.name)}" title="${esc(info(c.name).desc)}">${esc(lab(c.name))}<small>${esc(c.name)}${info(c.name).unit ? " · " + esc(info(c.name).unit) : ""}</small></span>`).join("")).join("") +
+    `<p class="hint">藍色是類別欄位，綠色是數值欄位。把欄位拖到上方的「欄」或「列」；放進多個欄位就會變成多張子圖。滑鼠停在欄位上可以看定義。</p>`;
+  document.querySelectorAll(".chip").forEach(e => e.ondragstart = ev => ev.dataTransfer.setData("text/plain", JSON.stringify({ f: e.dataset.f })));
+  $("ffield").innerHTML = `<option value="">不篩選</option>` + cols.filter(c => !isMea(c.name) && c.n_distinct <= 400).map(c => `<option value="${esc(c.name)}">${esc(lab(c.name))}</option>`).join("");
+  $("fvalue").innerHTML = ""; $("fvalue").style.display = "none";
+  $("level").querySelector('[value="town"]').disabled = !(col("county") && col("town"));
+  $("level").querySelector('[value="county"]').disabled = !col("county");
+  $("level").value = "none"; $("mark").value = "auto"; $("trend").checked = $("logx").checked = $("logy").checked = false;
+}
+
+// ---- 架子：欄、列可以放多個欄位；顏色、大小各一個 ----
+const SHELVES = [["cols", "欄（Columns）", true], ["rows", "列（Rows）", true], ["color", "顏色", false], ["size", "點的大小", false]];
+function buildShelves() {
+  const ok = (k, f) => k !== "size" || isMea(f);
+  const options = k => d3.groups(cols.filter(c => c.type !== "list" && ok(k, c.name)), c => info(c.name).group)
+    .map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(c => `<option value="${esc(c.name)}">${esc(lab(c.name))}</option>`).join("")}</optgroup>`).join("");
+  const pill = (k, f, i) => `<span class="pill${isMea(f) ? " mea" : ""}" draggable="true" data-k="${k}" data-i="${i}" title="${esc(f)}">${esc(lab(f))}<b>×</b></span>`;
+  $("shelves").innerHTML = SHELVES.map(([k, label, multi]) => {
+    const list = multi ? st[k] : st[k] ? [st[k]] : [];
+    return `<div class="shelf${multi ? " wide" : ""}" data-k="${k}"><label>${label}</label>${list.map((f, i) => pill(k, f, i)).join("")}
+      <select data-k="${k}"><option value="">${multi ? "＋ 加入欄位" : list.length ? "換一個" : "＋ 選欄位"}</option>${options(k)}</select></div>`;
+  }).join("");
+  const put = (k, f) => { if (!ok(k, f)) return; if (Array.isArray(st[k])) { if (!st[k].includes(f)) st[k].push(f); } else st[k] = f; };
+  const take = (k, i) => { if (Array.isArray(st[k])) st[k].splice(i, 1); else st[k] = ""; };
+  document.querySelectorAll(".shelf").forEach(e => {
+    const k = e.dataset.k;
+    e.ondragover = ev => { ev.preventDefault(); e.classList.add("over"); };
+    e.ondragleave = () => e.classList.remove("over");
+    e.ondrop = ev => {
+      ev.preventDefault();
+      let d; try { d = JSON.parse(ev.dataTransfer.getData("text/plain")); } catch (_) { return; }
+      if (!col(d.f) || !ok(k, d.f)) { e.classList.remove("over"); return; }
+      if (d.k && d.k !== k) take(d.k, +d.i);      // 從別的架子拖過來：搬移
+      if (d.k !== k) put(k, d.f);
+      buildShelves(); draw();
+    };
+    e.querySelector("select").onchange = ev => { if (ev.target.value) { put(k, ev.target.value); buildShelves(); draw(); } };
+  });
+  document.querySelectorAll(".pill").forEach(e => {
+    const k = e.dataset.k, i = +e.dataset.i, f = Array.isArray(st[k]) ? st[k][i] : st[k];
+    e.ondragstart = ev => ev.dataTransfer.setData("text/plain", JSON.stringify({ f, k, i }));
+    e.querySelector("b").onclick = () => { take(k, i); buildShelves(); draw(); };
+  });
+}
+
+// ---- 統計 ----
+const vals = (d, f) => d.map(r => r[f]).filter(v => v != null && !isNaN(v));
+function pearson(d, x, y) {
+  const p = d.filter(r => r[x] != null && r[y] != null && !isNaN(r[x]) && !isNaN(r[y])), n = p.length;
+  if (n < 3) return { n, r: NaN };
+  const mx = d3.mean(p, r => r[x]), my = d3.mean(p, r => r[y]);
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const r of p) { const a = r[x] - mx, b = r[y] - my; sxy += a * b; sxx += a * a; syy += b * b; }
+  return { n, r: sxy / Math.sqrt(sxx * syy) };
+}
+
+// ---- 把架子上的欄位變成子圖的安排 ----
+// 一個架子上：數值欄位各自成為一個座標軸（一張子圖）；類別欄位在沒有數值欄位時，最後一個當座標軸，其餘用來分面。
+function layout() {
+  const side = list => {
+    const M = list.filter(isMea), D = list.filter(f => !isMea(f));
+    return M.length ? { axes: M, facet: D } : D.length ? { axes: [D[D.length - 1]], facet: D.slice(0, -1) } : { axes: [null], facet: [] };
+  };
+  return { X: side(st.cols), Y: side(st.rows) };
+}
+
+function prepare(L) {
+  let d = data; const ff = $("ffield").value, fv = $("fvalue").value, level = $("level").value, stat = $("stat").value;
+  if (ff && fv !== "") d = d.filter(r => String(r[ff]) === fv);
+  const all = [...st.cols, ...st.rows, st.color, st.size].filter(Boolean);
+  const usedD = [...new Set(all.filter(f => !isMea(f)))], usedM = [...new Set(all.filter(isMea))];
+  let keys = [];
+  if (level !== "none") {
+    keys = [...new Set([...(level === "town" ? ["county", "town"] : ["county"]), ...usedD])];
+    const f = d3[stat];
+    d = d3.flatRollup(d, v => Object.fromEntries(usedM.map(m => [m, f(v, r => r[m])])), ...keys.map(k => r => r[k]))
+      .map(a => ({ ...Object.fromEntries(keys.map((k, i) => [k, a[i]])), ...a[a.length - 1] }));
+  }
+  const join = (r, fs) => fs.map(f => r[f] == null ? "（缺漏）" : r[f]).join(" · ");
+  if (L.X.facet.length || L.Y.facet.length) d = d.map(r => ({ ...r, __fx: join(r, L.X.facet), __fy: join(r, L.Y.facet) }));
+  return { d, keys, usedM, usedD, level, stat };
+}
+
+function draw() {
+  const box = $("chart"), L = layout();
+  if (!st.cols.length && !st.rows.length) { box.innerHTML = `<div id="msg">把左邊的欄位拖到「欄」或「列」。<br>一個數值欄位：分布（直方圖）。兩個數值欄位：關係（散布圖）。類別 × 數值：各組比較（盒鬚圖）。<br>同一個架子放多個欄位，就會排成多張子圖。</div>`; $("note").textContent = ""; $("sideInfo").innerHTML = ""; writePlan(); return; }
+  const pr = prepare(L), d = pr.d, fxOn = L.X.facet.length > 0, fyOn = L.Y.facet.length > 0;
+  const nfx = fxOn ? new Set(d.map(r => r.__fx)).size : 1, nfy = fyOn ? new Set(d.map(r => r.__fy)).size : 1;
+  if (nfx > 12 || nfy > 10) { box.innerHTML = `<div id="msg">分面後會有 ${nfx} 欄 × ${nfy} 列的小圖，太多了。請先篩選、提高分析單位，或換一個類別較少的欄位。</div>`; return; }
+  const fac = { ...(fxOn ? { fx: "__fx" } : {}), ...(fyOn ? { fy: "__fy" } : {}) };
+  const groupsOf = dd => d3.flatGroup(dd, r => r.__fx, r => r.__fy).map(([a, b, v]) => ({ __fx: a, __fy: b, v }));
+  const note = (rows) => P.text(rows, { ...fac, text: "t", frameAnchor: "top-left", dx: 5, dy: 5, fontSize: 11, fill: "#222", stroke: "#fff", strokeWidth: 3, lineHeight: 1.25 });
+
+  // 顏色：類別欄位用分類色，數值欄位用連續色
+  const cDim = st.color && !isMea(st.color), cMea = st.color && isMea(st.color);
+  const colorScale = !st.color ? null : cMea ? { type: "linear", scheme: "viridis", domain: d3.extent(d, r => r[st.color]), label: axis(st.color) }
+    : { type: "ordinal", domain: [...new Set(d.map(r => r[st.color]).filter(v => v != null))].sort(), label: lab(st.color) };
+  let colorUsed = false, colorSkipped = false;
+  const markSel = $("mark").value, trend = $("trend").checked, stat = pr.stat;
+  const tipCh = () => Object.fromEntries([["縣市", "county"], ["鄉鎮市區", "town"], ["村里", "village"]].filter(([, k]) => d[0] && k in d[0]));
+
+  function panel(xf, yf, w, h) {
+    const xM = xf && isMea(xf), yM = yf && isMea(yf), xD = xf && !xM, yD = yf && !yM;
+    const marks = [], o = { x: { label: axis(xf) }, y: { label: axis(yf) }, color: null };
+    const useColor = () => { if (st.color) { colorUsed = true; o.color = { ...colorScale }; return st.color; } return BLUE; };
+    let mLeft = 55, mBottom = 40, hh = h;
+    const catAxis = (f, m, horizontal) => {            // 類別軸：依數值的中位數由高到低排
+      const order = m ? d3.groupSort(d.filter(r => r[f] != null && r[m] != null), v => -d3.median(v, r => r[m]), r => r[f]) : [...new Set(d.map(r => r[f]).filter(v => v != null))].sort();
+      if (order.length > 60) return null;
+      if (horizontal) { o.y.domain = order; mLeft = 100; hh = Math.max(h, (order.length * 15 + 30) * nfy + 50); }
+      else { o.x.domain = order; if (order.length > 6) { o.x.tickRotate = -45; mBottom = 80; } }
+      return order;
+    };
+    const tooMany = f => { const e = document.createElement("div"); e.className = "pmsg"; e.style.width = w + "px"; e.textContent = `「${lab(f)}」有超過 60 個類別，放在座標軸上看不清楚。請先篩選或彙總。`; return e; };
+
+    if (xM && yM && xf !== yf) {                                      // 數值 × 數值：散布圖
+      if (markSel === "hex") {
+        marks.push(P.hexagon(d, P.hexbin({ fill: "count" }, { x: xf, y: yf, binWidth: 9, ...fac })));
+        o.color = { scheme: "blues", legend: true, label: "筆數" }; if (st.color) colorSkipped = true;
+      } else marks.push(P.dot(d, { x: xf, y: yf, fill: useColor(), fillOpacity: d.length > 800 ? 0.3 : 0.7, r: st.size || (d.length > 800 ? 1.6 : 3), tip: true, channels: tipCh(), ...fac }));
+      if (trend) marks.push(P.linearRegressionY(d, { x: xf, y: yf, stroke: cDim && markSel !== "hex" ? st.color : RED, strokeWidth: 1.8, ...fac }));
+      marks.push(note(groupsOf(d).map(g => { const s = pearson(g.v, xf, yf); return { ...g, t: `r = ${isNaN(s.r) ? "—" : s.r.toFixed(2)}\nn = ${s.n.toLocaleString()}` }; })));
+    } else if ((xM && !yf) || (yM && !xf) || (xM && yM)) {            // 一個數值：直方圖
+      const f = xM ? xf : yf, vert = !!xM, fill = cDim ? useColor() : BLUE; if (cMea) colorSkipped = true;
+      marks.push(vert ? P.rectY(d, P.binX({ y: "count" }, { x: f, fill, thresholds: 30, tip: true, ...fac })) : P.rectX(d, P.binY({ x: "count" }, { y: f, fill, thresholds: 30, tip: true, ...fac })));
+      marks.push(vert ? P.ruleY([0]) : P.ruleX([0]));
+      const gs = groupsOf(d).map(g => { const v = vals(g.v, f); return { ...g, m: d3.mean(v), t: `n = ${v.length.toLocaleString()}\n平均 ${num(d3.mean(v))}\n中位數 ${num(d3.median(v))}\n標準差 ${num(d3.deviation(v))}` }; });
+      marks.push(vert ? P.ruleX(gs, { x: "m", stroke: RED, strokeDasharray: "4 3", ...fac }) : P.ruleY(gs, { y: "m", stroke: RED, strokeDasharray: "4 3", ...fac }));
+      marks.push(note(gs));
+      o.x.label = vert ? axis(f) : "筆數"; o.y.label = vert ? "筆數" : axis(f);
+    } else if ((xD && yM) || (yD && xM)) {                            // 類別 × 數值：各組比較
+      const c = xD ? xf : yf, m = xD ? yf : xf, hz = !xD;
+      if (!catAxis(c, m, hz)) return tooMany(c);
+      const dd = d.filter(r => r[c] != null && r[m] != null);
+      const cells = new Set(dd.map(r => r[c] + "|" + r.__fx + "|" + r.__fy)).size;
+      let mk = ["box", "bar", "ci", "point"].includes(markSel) ? markSel : dd.length > cells ? "box" : "bar";
+      if (st.color && st.color !== c) colorSkipped = true;
+      const fill = st.color === c ? useColor() : null, ch = hz ? { y: c, x: m } : { x: c, y: m };
+      if (mk === "box") marks.push((hz ? P.boxX : P.boxY)(dd, { ...ch, fill: fill || "#b9cbe0", r: 1.5, ...fac }));
+      else if (mk === "point") marks.push(P.dot(dd, { ...ch, fill: fill || BLUE, fillOpacity: 0.3, r: 1.8, tip: true, channels: tipCh(), ...fac }));
+      else if (mk === "bar") {
+        marks.push(hz ? P.barX(dd, P.groupY({ x: stat }, { ...ch, fill: fill || BLUE, tip: true, ...fac })) : P.barY(dd, P.groupX({ y: stat }, { ...ch, fill: fill || BLUE, tip: true, ...fac })));
+        marks.push(hz ? P.ruleX([0]) : P.ruleY([0]));
+        o[hz ? "x" : "y"].label = axis(m, dd.length > cells ? STAT[stat] : "");
+      } else {                                                         // 平均與 95% 信賴區間
+        const rows = d3.flatRollup(dd, v => { const a = vals(v, m), mu = d3.mean(a), se = (d3.deviation(a) || 0) / Math.sqrt(a.length); return { mu, lo: mu - 1.96 * se, hi: mu + 1.96 * se, n: a.length }; }, r => r.__fx, r => r.__fy, r => r[c])
+          .map(([a, b, k, s]) => ({ __fx: a, __fy: b, [c]: k, ...s }));
+        marks.push(hz ? P.ruleY(rows, { y: c, x1: "lo", x2: "hi", stroke: "#333", ...fac }) : P.ruleX(rows, { x: c, y1: "lo", y2: "hi", stroke: "#333", ...fac }));
+        marks.push(P.dot(rows, { ...(hz ? { y: c, x: "mu" } : { x: c, y: "mu" }), fill: RED, r: 3, tip: true, channels: { n: "n" }, ...fac }));
+        o[hz ? "x" : "y"].label = axis(m, "平均與 95% 信賴區間");
+      }
+    } else if (xD && yD) {                                            // 類別 × 類別：交叉表熱圖
+      if (!catAxis(xf, null, false)) return tooMany(xf);
+      if (!catAxis(yf, null, true)) return tooMany(yf);
+      const withM = cMea; if (cDim) colorSkipped = true;
+      marks.push(P.cell(d, P.group({ fill: withM ? stat : "count" }, { x: xf, y: yf, ...(withM ? { fill: st.color } : {}), inset: 0.5, tip: true, ...fac })));
+      marks.push(P.text(d, P.group({ text: "count" }, { x: xf, y: yf, fill: "#222", stroke: "#fff", strokeWidth: 2, fontSize: 10, ...fac })));
+      o.color = { scheme: "blues", legend: true, label: withM ? axis(st.color, STAT[stat]) : "筆數" };
+    } else {                                                          // 一個類別：各類的筆數
+      const c = xD ? xf : yf, hz = !xD, fill = cDim ? useColor() : BLUE; if (cMea) colorSkipped = true;
+      if (!catAxis(c, null, hz)) return tooMany(c);
+      marks.push(hz ? P.barX(d, P.groupY({ x: "count" }, { y: c, fill, tip: true, ...fac })) : P.barY(d, P.groupX({ y: "count" }, { x: c, fill, tip: true, ...fac })));
+      marks.push(hz ? P.ruleX([0]) : P.ruleY([0]));
+      o[hz ? "x" : "y"].label = "筆數";
+    }
+    // 對數座標：只用在數值軸，而且數值都要大於 0（直方圖的分箱不適用）
+    const hist = (xM && !yf) || (yM && !xf) || (xM && yM && xf === yf);
+    const logOK = f => !hist && d3.min(d, r => r[f]) > 0;
+    if ($("logx").checked && xM && logOK(xf)) o.x.type = "log";
+    if ($("logy").checked && yM && logOK(yf)) o.y.type = "log";
+    return P.plot({
+      width: w, height: hh, marginLeft: mLeft, marginBottom: mBottom, marginRight: fyOn ? 95 : 20, grid: true,
+      x: o.x, y: o.y, ...(o.color ? { color: { ...o.color, legend: o.color.legend || false } } : {}),
+      ...(fxOn ? { fx: { label: L.X.facet.map(lab).join(" · ") } } : {}), ...(fyOn ? { fy: { label: L.Y.facet.map(lab).join(" · ") } } : {}),
+      style: { fontFamily: "inherit", fontSize: "11.5px", background: "#fff" }, marks,
+    });
+  }
+
+  const nx = L.X.axes.length, ny = L.Y.axes.length, W = Math.max(480, box.clientWidth - 24);
+  const pw = Math.max(Math.floor(W / nx) - 8, Math.min(900, 150 * nfx + 110), 300);
+  const ph = Math.max(Math.floor(540 / ny), 150 * nfy + 70, 250);
+  const grid = document.createElement("div");
+  grid.style.cssText = `display:grid;grid-template-columns:repeat(${nx},${pw}px);gap:10px 8px;align-items:start`;
+  for (const yf of L.Y.axes) for (const xf of L.X.axes) grid.append(panel(xf, yf, pw, ph));
+  box.innerHTML = "";
+  if (st.color && colorUsed) box.append(P.legend({ color: { ...colorScale }, style: { fontFamily: "inherit", fontSize: "11.5px" } }));
+  box.append(grid);
+
+  $("note").textContent = `畫了 ${d.length.toLocaleString()} 筆` + (pr.level !== "none" ? `，已彙總到${pr.keys.map(lab).join("＋")}（各村里數值的${STAT[stat]}${stat === "sum" ? "" : "，沒有依人口加權，不等於整個地區的比例"}）` : "") +
+    (colorSkipped ? "。顏色只用在散布圖、直方圖與筆數長條圖；要分組比較，請把類別欄位放到欄或列" : "") + "。";
+  drawSide(pr); writePlan();
+}
+
+// ---- 右邊：變項說明、敘述統計、相關係數 ----
+function drawSide(pr) {
+  const used = [...new Set([...st.cols, ...st.rows, st.color, st.size].filter(Boolean))], d = pr.d, M = pr.usedM;
+  let h = `<h3>圖上的變項</h3><dl class="vars">` + used.map(f => `<dt>${esc(lab(f))} <code>${esc(f)}</code></dt><dd>${esc(info(f).desc || "（沒有說明）")}${info(f).unit ? `　單位：${esc(info(f).unit)}` : ""}</dd>`).join("") + `</dl>`;
+  if (M.length) {
+    h += `<h3>敘述統計（目前畫出來的 ${d.length.toLocaleString()} 筆）</h3><div class="scroll"><table class="st"><tr><th>變項</th><th>n</th><th>缺漏</th><th>平均</th><th>標準差</th><th>最小</th><th>Q1</th><th>中位數</th><th>Q3</th><th>最大</th></tr>` +
+      M.map(f => { const v = vals(d, f).sort(d3.ascending); return `<tr><td>${esc(lab(f))}</td><td>${v.length.toLocaleString()}</td><td>${(d.length - v.length).toLocaleString()}</td>` +
+        [d3.mean(v), d3.deviation(v), v[0], d3.quantileSorted(v, .25), d3.quantileSorted(v, .5), d3.quantileSorted(v, .75), v[v.length - 1]].map(x => `<td>${num(x)}</td>`).join("") + `</tr>`; }).join("") + `</table></div>`;
+  }
+  if (M.length > 1) {
+    h += `<h3>相關係數（Pearson r，成對刪除缺漏值）</h3><div class="scroll"><table class="st"><tr><th></th>${M.map((f, i) => `<th title="${esc(lab(f))}">(${i + 1})</th>`).join("")}</tr>` +
+      M.map((a, i) => `<tr><td>(${i + 1}) ${esc(lab(a))}</td>${M.map((b, j) => { if (j > i) return "<td></td>"; if (i === j) return "<td>1</td>"; const r = pearson(d, a, b).r;
+        return `<td style="background:${isNaN(r) ? "#fff" : d3.interpolateRdBu(0.5 - r * 0.4)}">${isNaN(r) ? "—" : r.toFixed(2)}</td>`; }).join("")}</tr>`).join("") + `</table></div>
+      <p class="hint">相關不代表因果；以村里（或彙總後的地區）為單位的相關，也不能直接推論到個人。</p>`;
+  }
+  $("sideInfo").innerHTML = h;
+}
+
+// ---- 用 R 做統計分析：把目前的欄、列變成一串 R 步驟 ----
+// 欄與列都有數值：列是被解釋變項、欄是解釋變項 → 線性迴歸（係數表、配適度、圖）
+// 類別 × 數值：各組的敘述統計表與盒鬚圖。只有數值：敘述統計表與直方圖。
+const q = v => `"${String(v).replace(/"/g, '\\"')}"`;
+const newName = () => "an_" + Date.now().toString(36).slice(-5);
+const anId = () => { const v = $("sname").value.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^(an_)?/, "an_"); return v === "an_" ? newName() : v; };
+function analysis() {
+  const id = anId(), L = layout(), yM = st.rows.filter(isMea), xM = st.cols.filter(isMea), steps = [];
+  const add = (suffix, verb, label, why, code) => { steps.push({ id: id + suffix, verb, label, why, code: `${id + suffix} <- ${code}` }); return id + suffix; };
+  const ff = $("ffield").value, fv = $("fvalue").value, level = $("level").value, stat = $("stat").value;
+  const catX = !xM.length && L.X.axes[0], catY = !yM.length && L.Y.axes[0];
+  let kind = null, cat = null, M = [];
+  if (xM.length && yM.length && xM.some(x => !yM.includes(x))) kind = "lm";
+  else if ((yM.length && catX) || (xM.length && catY)) { kind = "group"; cat = catX || catY; M = yM.length ? yM : xM; }
+  else if ((yM.length || xM.length) && !catX && !catY) { kind = "desc"; M = [...new Set([...xM, ...yM])]; }
+  if (!kind) return { steps, text: "", why: "目前的組合沒有對應的 R 分析。請在欄或列放至少一個數值變項。" };
+  const used = kind === "lm" ? [...new Set([...xM, ...yM])] : M;
+  // 準備資料：篩選、彙總
+  let src = st.src; const prep = [];
+  if (ff && fv !== "") prep.push(`filter(${ff} == ${col(ff).type === "lgl" ? fv : q(fv)})`);
+  if (level !== "none") {
+    const keys = [...new Set([...(level === "town" ? ["county", "town"] : ["county"]), ...(cat ? [cat] : [])])];
+    prep.push(`group_by(${keys.join(", ")})`, `summarise(${used.map(m => `${m} = ${stat}(${m}, na.rm = TRUE)`).join(",\n            ")},\n            .groups = "drop")`);
+  }
+  if (prep.length) src = add("_data", level !== "none" ? "summarise" : "filter", "準備分析用的資料" + (ff && fv !== "" ? `：只留${lab(ff)}＝${fv}` : "") + (level !== "none" ? `，彙總到${level === "town" ? "鄉鎮市區" : "縣市"}（${STAT[stat]}）` : ""),
+    level !== "none" && stat !== "sum" ? `彙總用的是各村里數值的${STAT[stat]}，沒有依人口加權，不等於整個地區的比例。` : "", `${st.src} |>\n  ${prep.join(" |>\n  ")}`);
+  const longOf = (vars, sfx) => add(sfx, "pivot_longer", `寬轉長：${vars.map(lab).join("、")}疊成「變項」與「數值」兩欄`, "要一次處理多個變項（各算一列統計、各畫一張小圖），先轉成長表。",
+    `${src} |>\n  pivot_longer(c(${vars.join(", ")}),\n               names_to = "variable", values_to = "value")`);
+  if (kind === "lm") {
+    yM.slice(0, 3).forEach((y, i) => {
+      const xs = xM.filter(x => x !== y), sfx = yM.length > 1 ? `_m${i + 1}` : "";
+      if (!xs.length) return;
+      const m = add(sfx + "_model", "lm", `線性迴歸：${lab(y)} ~ ${xs.map(lab).join(" + ")}`, "分析單位是" + (level === "none" ? "村里" : "彙總後的地區") + "，結果不能直接推論到個人；同一縣市的村里也不是互相獨立的，標準誤會偏小。",
+        `lm(${y} ~ ${xs.join(" + ")},\n     data = ${src})`);
+      add(sfx + "_coef", "tidy", "係數表：估計值、標準誤、p 值與 95% 信賴區間", "tidy() 把模型結果變成一個係數一列的表。", `tidy(${m}, conf.int = TRUE)`);
+      add(sfx + "_fit", "glance", "模型配適度：R²、樣本數等", "nobs 是實際用到的列數；有缺漏值的列會被 lm() 排除。", `glance(${m})`);
+      if (xs.length === 1) add(sfx + "_plot", "ggplot", `圖：${lab(xs[0])} × ${lab(y)}，加迴歸線`, "點是一筆資料，紅線是迴歸線，旁邊的灰帶是迴歸線的 95% 信賴區間。要搭配係數表與 R² 一起看。", `ggplot(${src}, aes(x = ${xs[0]}, y = ${y})) +\n  geom_point(alpha = 0.2, colour = "#4a6d8c") +\n  geom_smooth(method = "lm", colour = "#c0392b") +\n  labs(x = ${q(axis(xs[0]))}, y = ${q(axis(y))})`);
+      else { const lg = longOf(xs, sfx + "_long"); add(sfx + "_plot", "ggplot", `圖：${lab(y)}與各解釋變項的關係`, "每張小圖的直線是只放那一個變項的簡單迴歸，和多元迴歸的係數不一定同方向。",
+        `ggplot(${lg}, aes(x = value, y = ${y})) +\n  geom_point(alpha = 0.15, colour = "#4a6d8c") +\n  geom_smooth(method = "lm", colour = "#c0392b") +\n  facet_wrap(vars(variable), scales = "free_x") +\n  labs(y = ${q(axis(y))})`); }
+    });
+  } else {
+    const lg = longOf(M, "_long"), by = cat ? `variable, ${cat}` : "variable";
+    add("_table", "summarise", (cat ? `各${lab(cat)}的` : "") + "敘述統計表：n、平均、標準差、中位數", "n 只算有值的列。", `${lg} |>\n  group_by(${by}) |>\n  summarise(n = sum(!is.na(value)),\n            mean = mean(value, na.rm = TRUE),\n            sd = sd(value, na.rm = TRUE),\n            median = median(value, na.rm = TRUE),\n            .groups = "drop")`);
+    if (cat) add("_plot", "ggplot", `圖：各${lab(cat)}的盒鬚圖（依中位數排序）`, "盒子是中間一半的資料（第一到第三四分位數），中間的線是中位數；依中位數排序比照名稱排列更容易比較。", `ggplot(${lg}, aes(x = value, y = reorder(${cat}, value, FUN = median, na.rm = TRUE))) +\n  geom_boxplot(fill = "#b9cbe0") +\n  facet_wrap(vars(variable), scales = "free_x") +\n  labs(y = ${q(lab(cat))})`);
+    else add("_plot", "ggplot", "圖：各變項的直方圖", "直方圖看的是分布的形狀：集中在哪裡、有沒有偏向一邊、有沒有離群的值。每個變項的單位不同，所以各自用自己的座標軸。", `ggplot(${lg}, aes(x = value)) +\n  geom_histogram(bins = 30, fill = "#4a6d8c") +\n  facet_wrap(vars(variable), scales = "free")`);
+  }
+  const ask = $("sq").value.replace(/\s+/g, " ").trim();
+  const text = steps.map((t, i) => `#' @step ${t.id}\n#' @verb ${t.verb}\n#' @label ${t.label}\n${i === 0 && ask ? `#' @prompt ${ask}\n` : ""}${t.why ? `#' @why ${t.why}\n` : ""}${steps[i + 1] ? `#' @next ${steps[i + 1].verb}: ${steps[i + 1].label}\n` : ""}${t.code}`).join("\n\n");
+  return { steps, text, ignored: [...L.X.facet, ...L.Y.facet, st.color, st.size].filter(Boolean) };
+}
+let planText = "", planSteps = [];
+function writePlan() {
+  const a = analysis(); planText = a.text; planSteps = a.steps;
+  $("plan").innerHTML = a.steps.length ? a.steps.map(t => `<li><code>${esc(t.verb)}</code> ${esc(t.label)}</li>`).join("") : `<li style="list-style:none;margin-left:-18px;color:var(--muted)">${esc(a.why)}</li>`;
+  if (a.ignored && a.ignored.length) $("plan").innerHTML += `<li style="list-style:none;margin-left:-18px;color:var(--muted)">分面、顏色與大小（${a.ignored.map(lab).map(esc).join("、")}）不會放進 R 的分析。</li>`;
+  $("step").innerHTML = planText ? hlR(planText) : ""; $("addStep").disabled = !planText;
+}
+$("sname").value = newName();
+$("sname").oninput = $("sq").oninput = writePlan;
+$("addStep").onclick = async () => {
+  if (!planText) return;
+  const btn = $("addStep"), out = $("result"), made = planSteps.slice();
+  btn.disabled = true; out.className = ""; out.textContent = "R 執行中…（約 15 秒；其他模組改過的話會全部重跑，要一兩分鐘）";
+  try {
+    const r = await fetch("api/add-step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: planText }) });
+    const j = await r.json();
+    if (!j.ok) { out.className = "err"; out.innerHTML = esc(j.error) + (j.log ? `<pre>${esc(j.log)}</pre>` : ""); return; }
+    const t = Date.now();
+    out.innerHTML = "已加入流程，在流程圖打開：<br>" + made.filter(s => !/_(data|long|model)$/.test(s.id)).map(s => `<a href="index.html#${s.id}">${esc(s.label)} →</a>`).join("<br>") +
+      made.filter(s => s.verb === "ggplot").map(s => `<img src="run/figs/${s.id}.png?t=${t}" alt="">`).join("");
+    $("sname").value = newName(); $("sq").value = ""; writePlan(); await reloadFlow();
+  } catch (e) { out.className = "err"; out.textContent = "送出失敗：" + e.message; }
+  finally { btn.disabled = !planText; }
+};
+// ---- 已加入的分析：統計分析模組裡互相連著的步驟算一個分析，可以整組移除 ----
+let nodes = F.nodes, canRun = true;
+async function reloadFlow() {                      // R 重跑後重新讀流程資料
+  const t = await (await fetch("run/flow_data.js?t=" + Date.now())).text();
+  nodes = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)).nodes; listAdded();
+}
+function listAdded() {
+  const an = nodes.filter(n => n.module === "analysis"), ids = new Set(an.map(n => n.id)), root = {};
+  const find = i => root[i] === i ? i : (root[i] = find(root[i]));
+  an.forEach(n => root[n.id] = n.id);
+  an.forEach(n => n.inputs.filter(i => ids.has(i)).forEach(i => root[find(n.id)] = find(i)));
+  // 同一次加入的步驟名稱只差在結尾（_model、_coef、_plot…），也算同一個分析
+  const base = id => id.replace(/(_m\d+)?_(data|model|coef|fit|long|plot|table)$/, ""), first = {};
+  an.forEach(n => { const b = base(n.id); if (first[b]) root[find(n.id)] = find(first[b]); else first[b] = n.id; });
+  const groups = d3.groups(an, n => find(n.id)).map(g => g[1]);
+  $("added").innerHTML = groups.map((g, i) => {
+    const head = g.find(n => /^(lm|summarise)$/.test(n.verb) && !/_data$/.test(n.id)) || g[0], ask = (g.find(n => n.prompt) || {}).prompt;
+    return `<div class="an">${canRun && groups.length > 1 ? `<button data-i="${i}">移除</button>` : ""}<b>${esc(head.label)}</b>${ask ? `<div class="q">${esc(ask)}</div>` : ""}
+      <div>${g.filter(n => /^(tidy|glance|summarise|ggplot)$/.test(n.verb) && !/_data$/.test(n.id)).map(n => `<a href="index.html#${n.id}">${n.verb === "ggplot" ? "圖" : n.verb === "glance" ? "配適度" : n.verb === "tidy" ? "係數表" : "統計表"} →</a>`).join("")}<span class="q">${g.length} 個步驟</span></div></div>`;
+  }).join("") || `<p class="hint">還沒有。</p>`;
+  $("added").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const g = groups[+b.dataset.i];
+    if (!confirm(`要移除這個分析嗎？\n\n${g.map(n => n.id).join("\n")}\n\n這些步驟會從 flow/modules/97_analysis.R 刪掉。`)) return;
+    $("added").querySelectorAll("button").forEach(x => x.disabled = true); b.textContent = "R 重跑中…";
+    try {
+      const j = await (await fetch("api/remove-steps", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: g.map(n => n.id) }) })).json();
+      if (!j.ok) alert(j.error + (j.log ? "\n\n" + j.log.slice(-600) : ""));
+    } catch (e) { alert("送出失敗：" + e.message); }
+    await reloadFlow();
+  });
+}
+listAdded();
+// 沒有用 flow/server.py 開啟時不能執行 R：只顯示程式碼
+(F.static_tables ? Promise.reject() : fetch("api/ping")).then(r => r.json()).then(j => { if (!j.add_step) throw 0; }).catch(() => {
+  $("addStep").style.display = "none"; canRun = false; listAdded();
+  if (F.static_tables) return $("addHint").innerHTML = "這是展示版，不能執行 R。下面是依你拖放的變項產生的 R 程式碼，可以複製到自己的 R 裡執行；要讓它直接加入流程，需要在自己的電腦上執行這個專案。";
+  $("addHint").innerHTML = "這個頁面不是用 <code>python3 flow/server.py</code> 開的，不能直接執行 R。可以把下面的程式碼貼到 <code>flow/modules/97_analysis.R</code> 的最後再重跑。";
+});
+
+// ---- 事件 ----
+["mark", "level", "stat", "trend", "logx", "logy"].forEach(id => $(id).onchange = draw);
+$("ffield").onchange = () => {
+  const f = $("ffield").value, v = $("fvalue");
+  if (!f) { v.style.display = "none"; v.innerHTML = ""; }
+  else { v.style.display = ""; v.innerHTML = [...new Set(data.map(r => r[f]).filter(x => x != null))].map(x => `<option>${esc(x)}</option>`).join(""); }
+  draw();
+};
+$("fvalue").onchange = draw;
+$("src").innerHTML = tables.map(t => `<option value="${t.id}"${t.id === "village_all" ? " selected" : ""}>${esc(t.id)}（${esc(t.mod)}，${t.n.nrow.toLocaleString()} 列）</option>`).join("");
+$("src").onchange = () => loadTable($("src").value);
+$("meta").textContent = `資料整理流程執行於 ${F.run_at}`;
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data.length) draw(); }, 150); });
+(async () => {
+  try { const { head, rows } = await readCSV("dictionary.csv"); rows.forEach(r => { const o = Object.fromEntries(head.map((h, i) => [h, r[i]])); dict[o.name] = o; }); } catch (e) { console.warn("讀不到 dictionary.csv，欄位改顯示原始名稱"); }
+  loadTable($("src").value);
+})();
+</script>
+</body>
+</html>
