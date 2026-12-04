@@ -35,6 +35,9 @@ main { flex: 1; display: flex; min-height: 0; }
 .legend .grad { height: 10px; width: 170px; border: 1px solid #999; }
 .legend .ticks { display: flex; justify-content: space-between; width: 170px; color: #555; }
 .legend .note { color: #666; margin-top: 3px; }
+.zbtn { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-direction: column; }
+.zbtn button { font-family: inherit; font-size: 15px; line-height: 1; width: 28px; height: 28px; margin-top: -1px; border: 1px solid #999; background: #fff; color: #222; border-radius: 0; cursor: pointer; padding: 0; }
+.zbtn button:hover { background: #f0f0f0; }
 .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #555; background: #f4f6f8; }
 .tip {
   position: absolute; pointer-events: none; z-index: 3; background: #fff; border: 1px solid #555;
@@ -77,6 +80,12 @@ main { flex: 1; display: flex; min-height: 0; }
   body { height: auto; }
   main { flex-direction: column; }
   .mapcol { flex: none; border-right: 0; border-bottom: 1px solid #ccc; }
-  .mapwrap { flex: none; height: 56vh; }
+  .mapwrap { flex: none; height: auto; }
+  .map { height: min(62vh, 520px); }
+  .legend { position: static; max-width: none; border: 0; border-top: 1px solid #ddd; background: #fff; padding: 6px 8px; }
   #panel { width: auto; overflow: visible; }
+  header { padding: 6px 10px; }
+  #crumb { margin-left: 0; width: 100%; }
+  .seg button, select { padding: 5px 10px; }
+  .zbtn button { width: 36px; height: 36px; font-size: 18px; }
 }

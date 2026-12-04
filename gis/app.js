@@ -81,7 +81,18 @@ const zoom = d3.zoom().scaleExtent([1, 40]).on('zoom', function (e) {
     if (m.svg.node() !== this) m.svg.property('__zoom', e.transform);
   }
 });
-maps.forEach(m => m.svg.call(zoom).on('dblclick.zoom', null));
+// 觸控裝置：單指滑動交給頁面捲動（地圖佔了大半個畫面，否則無法往下捲），縮放改用地圖右上角的按鈕
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
+zoom.filter(e => (!e.ctrlKey || e.type === 'wheel') && !e.button && !(TOUCH && e.type.startsWith('touch')));
+maps.forEach(m => {
+  m.svg.call(zoom).on('dblclick.zoom', null);
+  if (TOUCH) m.svg.style('touch-action', 'manipulation');
+});
+d3.selectAll('.zbtn button').on('click', function () {
+  const m = maps.find(x => x.side === this.closest('.mapwrap').id.slice(-1)), t = m.svg.transition().duration(250);
+  if (this.dataset.z === 'reset') zoom.transform(t, d3.zoomIdentity);
+  else zoom.scaleBy(t, this.dataset.z === 'in' ? 1.6 : 1 / 1.6);
+});
 
 const rowColor = r => TYPE[st.election] === 'ref' ? (r.name === '同意' ? YES : NO) : (PARTY[r.party] || OTHER);
 const rowKey = r => TYPE[st.election] === 'cand' ? r.party : r.name;
@@ -285,7 +296,7 @@ function layer(m, g, feats, proj, inView, only) {
   // 文字標籤：全國看縣市名，縣內的鄉鎮市區層看鄉鎮市區名
   if (only) return;
   const lab = inView ? (st.level === 'town' ? F.town.filter(inC) : []) : (st.level === 'county' ? feats : []);
-  g.append('g').selectAll('text').data(lab).join('text').attr('class', 'mlabel')
+  g.append('g').selectAll('text').data(lab.filter(f => path.centroid(f).every(Number.isFinite))).join('text').attr('class', 'mlabel')
     .attr('transform', f => { const c = path.centroid(f); return `translate(${c[0]},${c[1]})`; })
     .attr('dy', '.35em').text(f => inView ? f.properties.TOWNNAME : f.properties.COUNTYNAME);
 }
